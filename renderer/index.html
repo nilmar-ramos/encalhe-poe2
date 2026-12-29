@@ -18,7 +18,7 @@
     <button type="button" data-vista="vendidos" title="Vendeu / saiu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/></svg><span class="rotulo">Vendeu / saiu</span><span class="conta-nav" id="navVendidos"></span></button>
   </nav>
   <div class="base">
-    <button type="button" id="versaoNova" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4.5 20h15"/></svg><span class="rotulo"><strong id="versaoNovaTitulo"></strong><span>Abrir o download</span></span></button>
+    <button type="button" id="versaoNova" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4.5 20h15"/></svg><span class="rotulo"><strong id="versaoNovaTitulo"></strong><span id="versaoNovaAcao">Atualizar agora</span></span></button>
     <button type="button" id="cartaoConta" data-vista="conta" title="Conta e liga"><span class="selo-conta"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.6-3.9 3.5-6 7.2-6s6.600 2.100 7.200 6"/></svg></span><span class="rotulo"><strong id="cartaoNome">Entrar</strong><span>Conta e liga</span></span></button>
     <button type="button" id="recolher" aria-expanded="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="15" rx="2"/><path d="M9.500 4.500v15"/><path d="m16 9.500-2.500 2.500 2.500 2.500"/></svg><span class="rotulo">Recolher</span></button>
   </div>
@@ -762,7 +762,21 @@ $('sair').addEventListener('click', async () => {
   atualizarEntrada();
 });
 trocarVista('anuncios');
-$('versaoNova').addEventListener('click', () => window.app.abrirRelease());
+let atualizacaoFalhou = false;
+window.app.aoProgredirAtualizacao(p => { $('versaoNovaTitulo').textContent = p < 100 ? 'Baixando ' + p + '%' : 'Reabrindo...'; });
+$('versaoNova').addEventListener('click', async () => {
+  if (atualizacaoFalhou) { window.app.abrirRelease(); return; }
+  $('versaoNova').disabled = true;
+  $('versaoNovaTitulo').textContent = 'Baixando 0%';
+  $('versaoNovaAcao').textContent = 'O app reabre sozinho';
+  const r = await window.app.atualizarApp();
+  if (r.ok) return;
+  atualizacaoFalhou = true;
+  $('versaoNova').disabled = false;
+  $('versaoNova').title = 'A atualização falhou. Baixe pela página.';
+  $('versaoNovaTitulo').textContent = 'Não atualizou';
+  $('versaoNovaAcao').textContent = 'Baixar pela página';
+});
 (async () => {
   const v = await window.app.verificarVersao();
   $('rodVersao').textContent = 'Versão ' + v.atual;

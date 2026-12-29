@@ -78,9 +78,10 @@ O que mais ele faz:
   cada dia. Clicar em "Sair" da conta também apaga essa lista.
 
 VERSÃO NOVA: ao abrir, o app confere no GitHub se saiu uma versão
-nova. Se saiu, aparece um botão na barra da esquerda que abre a
-página de download. Baixe o arquivo novo e troque pelo antigo.
-Suas marcações continuam salvas.
+nova. Se saiu, aparece um botão na barra da esquerda. Clique nele:
+o app baixa a versão nova, troca o próprio arquivo e reabre.
+Suas marcações continuam salvas. Se a troca falhar, o mesmo botão
+abre a página de download.
 
 IMPORTANTE: o app SÓ AVISA. Ele não muda preço, não tira anúncio e
 não mexe em arquivo nenhum do jogo. Quem muda o preço é você,

@@ -1,6 +1,8 @@
 const { app, BrowserWindow, ipcMain, shell, net, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
 
 // Conta usada nesta sessão (só o nome, formato Nome#1234 — nunca senha).
 function arquivoConfig() { return path.join(app.getPath('userData'), 'config.json'); }
@@ -35,7 +37,16 @@ function createWindow() {
   win.on('closed', () => { janelaPrincipal = null; fecharAviso(); fecharGuia(); });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
-app.whenReady().then(() => { createWindow(); app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); }); });
+// Uma janela só: abrir de novo traz para frente a que já está aberta.
+const primeira = app.requestSingleInstanceLock();
+if (!primeira) app.quit();
+app.on('second-instance', () => {
+  if (!janelaPrincipal || janelaPrincipal.isDestroyed()) return;
+  if (janelaPrincipal.isMinimized()) janelaPrincipal.restore();
+  janelaPrincipal.show();
+  janelaPrincipal.focus();
+});
+app.whenReady().then(() => { if (!primeira) return; createWindow(); app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); }); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -543,6 +554,7 @@ ipcMain.handle('abrir-busca-navegador', async (event, conta, liga) => {
 
 // ---- Versão nova: compara com o último release publicado no GitHub ----
 const REPO = 'nilmar-ramos/anuncios-parados-poe2';
+let releaseNova = null;
 function versaoMaior(a, b) {
   const x = a.split('.').map(Number), y = b.split('.').map(Number);
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
@@ -553,9 +565,78 @@ ipcMain.handle('verificar-versao', async () => {
   try {
     const r = await requestJson('https://api.github.com/repos/' + REPO + '/releases/latest');
     const m = r.status === 200 && r.json && String(r.json.tag_name || '').match(/^v?(\d+\.\d+\.\d+)$/);
-    if (m && versaoMaior(m[1], atual)) return { atual, nova: m[1] };
+    if (m && versaoMaior(m[1], atual)) {
+      releaseNova = (r.json.assets || []).find(a => a && a.name === 'Anuncios-Parados-POE2.exe') || null;
+      return { atual, nova: m[1] };
+    }
   } catch (e) { /* sem internet: segue sem avisar */ }
   return { atual, nova: '' };
+});
+// Baixa o .exe do release ao lado do atual e confere o SHA-256 informado pelo GitHub.
+function baixarExe(asset, destino, progresso) {
+  return new Promise((resolve, reject) => {
+    const arquivo = fs.createWriteStream(destino);
+    const hash = crypto.createHash('sha256');
+    let lido = 0, parado = 0;
+    const falhar = e => { clearTimeout(parado); arquivo.destroy(); req.abort(); reject(e); };
+    const vigiar = () => { clearTimeout(parado); parado = setTimeout(() => falhar(new Error('download parado')), 60000); };
+    const req = net.request(asset.browser_download_url);
+    req.setHeader('User-Agent', UA);
+    arquivo.on('error', falhar);
+    req.on('error', falhar);
+    req.on('response', res => {
+      if (res.statusCode !== 200) return falhar(new Error('HTTP ' + res.statusCode));
+      res.on('error', falhar);
+      res.on('data', parte => { vigiar(); hash.update(parte); arquivo.write(parte); lido += parte.length; progresso(Math.min(100, Math.floor(lido * 100 / asset.size))); });
+      res.on('end', () => {
+        clearTimeout(parado);
+        arquivo.end(() => {
+          if (lido === asset.size && 'sha256:' + hash.digest('hex') === asset.digest) resolve();
+          else reject(new Error('arquivo não confere'));
+        });
+      });
+    });
+    vigiar();
+    req.end();
+  });
+}
+// O Windows não deixa trocar um .exe aberto. Este comando espera o app fechar, troca e reabre.
+const TROCAR_EXE = [
+  'for ($i = 0; $i -lt 90; $i++) { Start-Sleep -Milliseconds 700; try { [IO.File]::Replace($env:POE_NOVO, $env:POE_EXE, [NullString]::Value); break } catch { } }',
+  'if (Test-Path -LiteralPath $env:POE_NOVO) { Remove-Item -LiteralPath $env:POE_NOVO -Force }',
+  'Start-Process -FilePath $env:POE_EXE'
+].join('; ');
+// O Electron encerra os próprios filhos ao fechar, então um PowerShell curto inicia outro, que continua.
+function iniciarTroca(novo, exe) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process powershell.exe -WindowStyle Hidden -ArgumentList $env:POE_ARGS -ErrorAction Stop'],
+      { cwd: path.dirname(exe), stdio: 'ignore', windowsHide: true,
+        env: { ...process.env, POE_NOVO: novo, POE_EXE: exe, POE_ARGS: '-NoProfile -NonInteractive -Command "' + TROCAR_EXE + '"' } });
+    p.once('error', reject);
+    p.once('exit', codigo => codigo === 0 ? resolve() : reject(new Error('troca não iniciou')));
+  });
+}
+let atualizando = false;
+ipcMain.handle('atualizar-app', async event => {
+  const exe = process.env.PORTABLE_EXECUTABLE_FILE;
+  const a = releaseNova;
+  if (atualizando) return { ok: false };
+  if (!exe || !a || !(a.size > 0) || !/^sha256:[0-9a-f]{64}$/.test(a.digest || '') ||
+    !String(a.browser_download_url).startsWith('https://github.com/' + REPO + '/releases/download/')) return { ok: false };
+  atualizando = true;
+  const novo = exe + '.novo';
+  let ultimo = -1;
+  try {
+    await baixarExe(a, novo, p => { if (p !== ultimo && !event.sender.isDestroyed()) { ultimo = p; event.sender.send('progresso-atualizacao', p); } });
+    await iniciarTroca(novo, exe);
+    setTimeout(() => app.quit(), 300);
+    return { ok: true };
+  } catch (e) {
+    atualizando = false;
+    try { fs.unlinkSync(novo); } catch (e2) { /* não chegou a criar */ }
+    return { ok: false };
+  }
 });
 ipcMain.handle('abrir-release', async () => {
   await shell.openExternal('https://github.com/' + REPO + '/releases/latest');

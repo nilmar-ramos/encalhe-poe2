@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('app', {
   aoVerParados: callback => ipcRenderer.on('ver-parados', () => callback()),
   guiaBau: dados => ipcRenderer.invoke('guia-bau', dados),
   verificarVersao: () => ipcRenderer.invoke('verificar-versao'),
+  atualizarApp: () => ipcRenderer.invoke('atualizar-app'),
+  aoProgredirAtualizacao: callback => ipcRenderer.on('progresso-atualizacao', (event, p) => callback(p)),
   abrirRelease: () => ipcRenderer.invoke('abrir-release'),
   aoDetectarConta: callback => ipcRenderer.on('conta-detectada', (event, conta) => callback(conta))
 });

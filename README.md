@@ -10,7 +10,7 @@ O app só lê e avisa. Quem muda o preço é você, no jogo.
 2. Abra o arquivo. Não precisa instalar.
 3. Se o Windows mostrar o aviso do SmartScreen, clique em "Mais informações" e em "Executar assim mesmo". O app não tem assinatura digital paga.
 
-O app avisa ao abrir quando existe uma versão nova. O passo a passo completo está no [LEIA-ME.txt](LEIA-ME.txt).
+O app avisa ao abrir quando existe uma versão nova e se atualiza com um clique. O passo a passo completo está no [LEIA-ME.txt](LEIA-ME.txt).
 
 ## Sua conta
 
