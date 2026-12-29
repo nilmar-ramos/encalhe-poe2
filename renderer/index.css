@@ -127,9 +127,12 @@ tr.mantido td { background:#1b1d2d; }
 .selo.tirar { color:var(--tirar); background:#391818; border-color:#96463f; }
 .selo.feito { color:var(--feito); background:#1c2338; border-color:#52658f; }
 .vazio { max-width:62ch; padding:18px 2px; color:var(--fraco); }
-.vendido { display:flex; justify-content:space-between; gap:12px; padding:11px 4px; border-bottom:1px solid var(--linha); }
-.vendido span:first-child { font-weight:700; }
-.vendido span:last-child { color:var(--ouro-claro); white-space:nowrap; }
+#vendidos td.item { cursor:default; }
+#vendidos td.item .bloco { max-width:min(460px, 40vw); }
+#vendidos td.item .dica, #vendidos td.item .aba { max-width:100%; }
+#vendidos th:last-child, #vendidos td.preco { width:150px; }
+#vendidos .so-avisa { padding:12px 10px 4px; border-top:1px solid var(--linha); }
+.sem-imagem { display:inline-block; width:64px; height:52px; margin-right:12px; vertical-align:middle; background:var(--campo); border:1px solid var(--linha); border-radius:9px; }
 .menu-btn { width:36px; height:36px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
 #menuAcoes { position:fixed; z-index:30; width:240px; padding:6px; background:var(--painel-2); border:1px solid var(--borda-viva); border-radius:12px; box-shadow:0 14px 30px rgba(0,0,0,.5); }
 #menuAcoes button { padding:9px 12px; text-align:left; background:transparent; border-color:transparent; }
@@ -184,7 +187,7 @@ tr.mantido td { background:#1b1d2d; }
   .chip { padding:4px 9px; }
   th, td { padding-inline:7px; }
   th { white-space:normal; line-height:1.25; }
-  td.item img { width:52px; height:44px; margin-right:9px; }
+  td.item img, .sem-imagem { width:52px; height:44px; margin-right:9px; }
   td.item .bloco, td.item .dica, td.item .meta, td.item .aba { max-width:166px; }
   td.preco, .selo { white-space:normal; line-height:1.3; }
 }

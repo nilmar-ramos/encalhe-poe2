@@ -478,8 +478,13 @@ function desenharVendidos(vendidos, quandoAnterior) {
     $('vendidos').innerHTML = '<div class="vazio">Nada saiu da lista desde a última consulta' + (quandoAnterior ? ' (' + new Date(quandoAnterior).toLocaleString('pt-BR') + ')' : '') + '.</div>';
     return;
   }
-  $('vendidos').innerHTML = vendidos.map(i => '<div class="vendido"><span>' + escapar(i.nome) + '</span><span>estava por ' + precoTexto(i) + '</span></div>').join('') +
-    '<p class="so-avisa" style="padding:8px 0 0">Saiu pode ser venda ou você ter tirado do anúncio.</p>';
+  $('vendidos').innerHTML = '<table><thead><tr><th>Item</th><th>Estava por</th></tr></thead><tbody>' + vendidos.map(i =>
+    '<tr><td class="item">' + (i.icone ? '<img src="' + escapar(i.icone) + '" alt="">' : '<span class="sem-imagem"></span>') +
+      '<span class="bloco"><span class="nome ' + classeRaridade(i) + '">' + escapar(i.nome) + '</span>' +
+      (i.base && i.base !== i.nome ? '<span class="dica">' + escapar(i.base) + '</span>' : '') +
+      (i.aba ? '<span class="aba">' + escapar(textoAba(i)) + '</span>' : '') + '</span></td>' +
+    '<td class="preco">' + escapar(precoTexto(i)) + '</td></tr>').join('') + '</tbody></table>' +
+    '<p class="so-avisa">Saiu pode ser venda ou você ter tirado do anúncio.</p>';
 }
 async function salvarCfg() {
   cfg.ignorados = normalizarMantidos(cfg.ignorados);
@@ -545,7 +550,7 @@ async function buscar() {
       const idsAgora = new Set(itens.map(i => i.id));
       vendidos = anterior.itens.filter(i => !idsAgora.has(i.id));
     }
-    cfg.historico[chave] = { quando: Date.now(), itens: itens.map(i => ({ id:i.id, nome:i.nome, base:i.base, preco:i.preco, moeda:i.moeda })) };
+    cfg.historico[chave] = { quando: Date.now(), itens: itens.map(i => ({ id:i.id, nome:i.nome, base:i.base, preco:i.preco, moeda:i.moeda, icone:i.icone, frameType:i.frameType, raridade:i.raridade, aba:i.aba })) };
     await salvarCfg();
     desenharVendidos(vendidos, anterior && anterior.quando);
     atualizarAbas();
