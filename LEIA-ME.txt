@@ -25,9 +25,12 @@ ANÚNCIOS PARADOS POE2 — como usar
    e a sessão de login guardada no app.
 4. Confira a liga e clique em "Ver meus anúncios".
 
-A janela tem uma barra à esquerda, como um gerenciador de apps:
-Anúncios e Vendeu / saiu. No início, o login, o nome
-da conta e a liga ficam no centro. O app mostra seus anúncios de compra imediata
+A janela tem uma barra à esquerda com Anúncios e Vendeu / saiu.
+Embaixo dela, o cartão com o nome da conta abre a tela para trocar
+de conta ou de liga, e "Recolher" deixa a barra só com os ícones.
+No início, o login, o nome da conta e a liga ficam no centro.
+Depois da primeira busca, use "Atualizar" para consultar de novo.
+O app mostra seus anúncios de compra imediata
 (aba da comerciante) numa lista com a imagem oficial de cada
 item. Passe o mouse na coluna Item para ver o card, no estilo
 do jogo, com preço, tempo parado e o aviso.
@@ -69,9 +72,10 @@ O que mais ele faz:
   site ainda não atualizou. O item volta a aparecer se o preço
   mudar, ou se você clicar em "Mostrar de novo". Quando o trade
   confirmar que o anúncio saiu, ele deixa de ocupar esse registro.
-- "Vendeu / saiu desde a última vez": comparando com a consulta
-  anterior salva neste computador, mostra o que saiu da lista e
-  por quanto estava anunciado.
+- "Vendeu / saiu": comparando com a consulta anterior salva neste
+  computador, guarda o que saiu da lista no dia, com imagem, por
+  quanto estava e a hora em que o app percebeu. A lista recomeça a
+  cada dia. Clicar em "Sair" da conta também apaga essa lista.
 
 VERSÃO NOVA: ao abrir, o app confere no GitHub se saiu uma versão
 nova. Se saiu, aparece um botão na barra da esquerda que abre a

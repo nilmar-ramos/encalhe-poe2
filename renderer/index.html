@@ -11,22 +11,27 @@
 <aside class="lateral">
   <div class="marca">
     <img src="../assets/icone.png" alt="">
-    <div><strong>Anúncios Parados</strong><span>Path of Exile 2</span></div>
+    <div class="rotulo"><strong>Anúncios Parados</strong><span>POE 2</span></div>
   </div>
   <nav class="nav" aria-label="Seções">
-    <button type="button" class="on" data-vista="anuncios"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-6.1 6.1a2 2 0 0 1-2.8 0l-7-7a2 2 0 0 1-.6-1.4Z"/><circle cx="8" cy="8" r="1.3"/></svg>Anúncios<span class="conta-nav" id="navAnuncios"></span></button>
-    <button type="button" data-vista="vendidos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/></svg>Vendeu / saiu<span class="conta-nav" id="navVendidos"></span></button>
+    <button type="button" class="on" data-vista="anuncios" title="Anúncios"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-6.1 6.1a2 2 0 0 1-2.8 0l-7-7a2 2 0 0 1-.6-1.4Z"/><circle cx="8" cy="8" r="1.3"/></svg><span class="rotulo">Anúncios</span><span class="conta-nav" id="navAnuncios"></span></button>
+    <button type="button" data-vista="vendidos" title="Vendeu / saiu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/></svg><span class="rotulo">Vendeu / saiu</span><span class="conta-nav" id="navVendidos"></span></button>
   </nav>
-  <div id="encaixeLateral"></div>
-  <p class="so-avisa">Só leitura e aviso. Você muda o preço no jogo.</p>
-  <button type="button" id="versaoNova" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4.5 20h15"/></svg><span><strong id="versaoNovaTitulo"></strong><span>Abrir a página de download</span></span></button>
+  <div class="base">
+    <button type="button" id="versaoNova" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4.5 20h15"/></svg><span class="rotulo"><strong id="versaoNovaTitulo"></strong><span>Abrir o download</span></span></button>
+    <button type="button" id="cartaoConta" data-vista="conta" title="Conta e liga"><span class="selo-conta"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.6-3.9 3.5-6 7.2-6s6.600 2.100 7.200 6"/></svg></span><span class="rotulo"><strong id="cartaoNome">Entrar</strong><span>Conta e liga</span></span></button>
+    <button type="button" id="recolher" aria-expanded="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.500" y="4.500" width="17" height="15" rx="2"/><path d="M9.500 4.500v15"/><path d="m16 9.500-2.500 2.500 2.500 2.500"/></svg><span class="rotulo">Recolher</span></button>
+  </div>
 </aside>
 <header class="topo">
   <h1 id="tituloVista">Anúncios</h1>
   <span id="subVista"></span>
 </header>
 <main>
-    <p id="status"></p>
+    <div class="linha-status">
+      <p id="status"></p>
+      <button type="button" class="mini" id="atualizar" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400"/><path d="M19.500 3.500v4.200h-4.200"/></svg>Atualizar</button>
+    </div>
     <div id="retirados"></div>
     <div id="painelEntrada">
       <div class="conta-box" id="caixaConta">
@@ -77,9 +82,11 @@
         </div>
       </div>
       <div id="lista"></div>
+      <p class="faixa"><b>O app só avisa.</b> Você muda o preço no jogo.</p>
     </section>
     <section class="vista oculto" id="vistaVendidos">
-      <div id="vendidos"><div class="vazio">Depois da segunda consulta, aqui aparece o que saiu da lista desde a última vez.</div></div>
+      <div id="vendidos"></div>
+      <p class="faixa"><b>Saiu pode ser venda</b> ou você ter tirado do anúncio. A lista recomeça a cada dia.</p>
     </section>
 </main>
 <footer class="rodape">
@@ -112,13 +119,14 @@ function textoEspera(segundos) {
   if (!r) return m + (m === 1 ? ' minuto' : ' minutos');
   return m + (m === 1 ? ' minuto' : ' minutos') + ' e ' + r + (r === 1 ? ' segundo' : ' segundos');
 }
+const botaoBusca = () => buscaFeita ? 'Atualizar' : 'Ver meus anúncios';
 function pararEspera() { clearInterval(esperaTimer); esperaTimer = 0; }
 function mostrarLimite(segundos) {
   pararEspera();
   $('status').className = 'erro';
   const total = Math.max(0, Math.ceil(Number(segundos) || 0));
   if (!total) {
-    $('status').textContent = 'O trade limitou as consultas. Espere um pouco e clique em “Ver meus anúncios”.';
+    $('status').textContent = 'O trade limitou as consultas. Espere um pouco e clique em “' + botaoBusca() + '”.';
     return;
   }
   const fim = Date.now() + total * 1000;
@@ -126,7 +134,7 @@ function mostrarLimite(segundos) {
     const resto = Math.ceil((fim - Date.now()) / 1000);
     if (resto <= 0) {
       pararEspera();
-      $('status').textContent = 'O tempo informado pelo trade acabou. Clique em “Ver meus anúncios”.';
+      $('status').textContent = 'O tempo informado pelo trade acabou. Clique em “' + botaoBusca() + '”.';
       return;
     }
     $('status').textContent = 'O trade limitou as consultas. Faltam ' + textoEspera(resto) + '.';
@@ -141,13 +149,14 @@ function carregando(ligado) {
   document.body.setAttribute('aria-busy', cargas ? 'true' : 'false');
 }
 const comparacoes = {};
-const titulos = { anuncios:'Anúncios', vendidos:'Vendeu / saiu' };
-const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista desde a última consulta' };
+const titulos = { anuncios:'Anúncios', vendidos:'Vendeu / saiu', conta:'Conta' };
+const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista hoje', conta:'Sua conta e a liga da consulta' };
 let horaBusca = 0;
 function atualizarRodape() {
   const temNome = !!$('conta').value.trim();
   $('rodConta').className = logado ? 'logado' : temNome ? 'nome' : '';
   $('rodConta').textContent = logado ? 'Conta conectada' : temNome ? 'Só pelo nome da conta' : 'Sem conta';
+  $('cartaoNome').textContent = $('conta').value.trim() || 'Entrar';
   const op = $('liga').selectedOptions[0];
   $('rodLiga').textContent = op ? op.textContent : '';
   $('rodHora').textContent = horaBusca ? 'Consultado às ' + new Date(horaBusca).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '';
@@ -280,15 +289,15 @@ function mostrarFiltros(ligado) {
   $('filtros').classList.toggle('oculto', !ligado);
 }
 function posicionarEntrada() {
-  const noCentro = !buscaFeita && !itens.length && document.body.dataset.vista === 'anuncios';
-  const destino = noCentro ? $('painelEntrada') : $('encaixeLateral');
-  if ($('caixaConta').parentElement !== destino) destino.appendChild($('caixaConta'));
+  const vista = document.body.dataset.vista;
+  const noCentro = vista === 'conta' || (!buscaFeita && !itens.length && vista === 'anuncios');
   document.body.classList.toggle('entrada-centro', noCentro);
   $('painelEntrada').classList.toggle('oculto', !noCentro);
+  $('atualizar').hidden = noCentro || !buscaFeita;
   $('lista').classList.toggle('oculto', noCentro);
 }
 function trocarVista(nome) {
-  document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.vista === nome));
+  document.querySelectorAll('button[data-vista]').forEach(b => b.classList.toggle('on', b.dataset.vista === nome));
   $('vistaAnuncios').classList.toggle('oculto', nome !== 'anuncios');
   $('vistaVendidos').classList.toggle('oculto', nome !== 'vendidos');
   $('tituloVista').textContent = titulos[nome] || 'Anúncios';
@@ -471,21 +480,30 @@ function desenharLista() {
       '</button></td></tr>';
   }).join('') + '</tbody></table>';
 }
-function desenharVendidos(vendidos, quandoAnterior) {
-  if (!vendidos) return;
-  $('navVendidos').textContent = vendidos.length || '';
-  if (!vendidos.length) {
-    $('vendidos').innerHTML = '<div class="vazio">Nada saiu da lista desde a última consulta' + (quandoAnterior ? ' (' + new Date(quandoAnterior).toLocaleString('pt-BR') + ')' : '') + '.</div>';
+const ehHoje = t => new Date(t).toDateString() === new Date().toDateString();
+const horaTexto = t => new Date(t).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+// Junta o que já tinha saído hoje com o que saiu nesta consulta. Se o item voltou para a loja, sai daqui.
+function saidasDoDia(anterior, agora) {
+  if (!anterior || !Array.isArray(anterior.itens)) return [];
+  const naLoja = new Set(itens.map(i => i.id));
+  const novas = anterior.itens.filter(i => !naLoja.has(i.id)).map(i => ({ ...i, saiu: agora }));
+  const idsNovos = new Set(novas.map(i => i.id));
+  return novas.concat((anterior.saidas || []).filter(i => ehHoje(i.saiu) && !naLoja.has(i.id) && !idsNovos.has(i.id)));
+}
+function desenharVendidos(saidas, primeira) {
+  $('navVendidos').textContent = saidas.length || '';
+  if (!saidas.length) {
+    $('vendidos').innerHTML = '<div class="vazio">' + (primeira ? 'A partir da próxima consulta, o que sair da lista fica aqui até o fim do dia.' : 'Nada saiu da lista hoje.') + '</div>';
     return;
   }
-  $('vendidos').innerHTML = '<table><thead><tr><th>Item</th><th>Estava por</th></tr></thead><tbody>' + vendidos.map(i =>
+  $('vendidos').innerHTML = '<table><thead><tr><th>Item</th><th>Estava por</th><th>Percebido às</th></tr></thead><tbody>' + saidas.map(i =>
     '<tr><td class="item">' + (i.icone ? '<img src="' + escapar(i.icone) + '" alt="">' : '<span class="sem-imagem"></span>') +
       '<span class="bloco"><span class="nome ' + classeRaridade(i) + '">' + escapar(i.nome) + '</span>' +
       (i.base && i.base !== i.nome ? '<span class="dica">' + escapar(i.base) + '</span>' : '') +
       (i.aba ? '<span class="aba">' + escapar(textoAba(i)) + '</span>' : '') + '</span></td>' +
-    '<td class="preco">' + escapar(precoTexto(i)) + '</td></tr>').join('') + '</tbody></table>' +
-    '<p class="so-avisa">Saiu pode ser venda ou você ter tirado do anúncio.</p>';
+    '<td class="preco">' + escapar(precoTexto(i)) + '</td><td class="idade">' + horaTexto(i.saiu) + '</td></tr>').join('') + '</tbody></table>';
 }
+desenharVendidos([], true);
 async function salvarCfg() {
   cfg.ignorados = normalizarMantidos(cfg.ignorados);
   cfg.retirados = normalizarRetirados(cfg.retirados);
@@ -516,15 +534,16 @@ async function buscar() {
   if (buscando) return;
   const conta = normalizarConta($('conta').value) || $('conta').value.trim(), liga = $('liga').value;
   if (normalizarConta(conta)) $('conta').value = normalizarConta(conta);
-  trocarVista('anuncios');
+  if (document.body.dataset.vista === 'conta' || !buscaFeita) trocarVista('anuncios');
   if (!conta) {
     $('status').className = 'erro';
     $('status').textContent = 'Entre com sua conta ou digite o nome no formato Nome#1234.';
+    if (buscaFeita) trocarVista('conta');
     $('conta').focus();
     return;
   }
   buscando = true;
-  $('buscar').disabled = true;
+  $('buscar').disabled = $('atualizar').disabled = true;
   pararEspera();
   $('status').className = ''; $('status').textContent = '';
   carregando(true);
@@ -535,7 +554,7 @@ async function buscar() {
     cotacao = c && c.ok ? c : null;
     if (!r.ok) {
       if (r.esperar || /limitou as consultas/.test(r.error || '')) mostrarLimite(r.esperar);
-      else { $('status').className = 'erro'; $('status').textContent = r.error + ' Depois clique em “Ver meus anúncios” para tentar de novo.'; }
+      else { $('status').className = 'erro'; $('status').textContent = r.error + ' Depois clique em “' + botaoBusca() + '” para tentar de novo.'; }
       return;
     }
     itens = r.itens; buscaFeita = true; horaBusca = Date.now();
@@ -545,14 +564,10 @@ async function buscar() {
     focado = lista[0] ? lista[0].id : null;
     const chave = conta + '|' + liga;
     const anterior = cfg.historico[chave];
-    let vendidos = null;
-    if (anterior && anterior.itens) {
-      const idsAgora = new Set(itens.map(i => i.id));
-      vendidos = anterior.itens.filter(i => !idsAgora.has(i.id));
-    }
-    cfg.historico[chave] = { quando: Date.now(), itens: itens.map(i => ({ id:i.id, nome:i.nome, base:i.base, preco:i.preco, moeda:i.moeda, icone:i.icone, frameType:i.frameType, raridade:i.raridade, aba:i.aba })) };
+    const agora = Date.now(), saidas = saidasDoDia(anterior, agora);
+    cfg.historico[chave] = { quando: agora, saidas, itens: itens.map(i => ({ id:i.id, nome:i.nome, base:i.base, preco:i.preco, moeda:i.moeda, icone:i.icone, frameType:i.frameType, raridade:i.raridade, aba:i.aba })) };
     await salvarCfg();
-    desenharVendidos(vendidos, anterior && anterior.quando);
+    desenharVendidos(saidas, !anterior);
     atualizarAbas();
     atualizarRetirados();
     if (!itens.length) {
@@ -573,9 +588,9 @@ async function buscar() {
     avisarParados(paradosAgora());
   } catch (e) {
     $('status').className = 'erro'; $('status').textContent = 'Algo deu errado na consulta. Tente de novo.';
-  } finally { buscando = false; $('buscar').disabled = false; carregando(false); posicionarEntrada(); }
+  } finally { buscando = false; $('buscar').disabled = $('atualizar').disabled = false; carregando(false); posicionarEntrada(); }
 }
-document.querySelectorAll('.nav button').forEach(btn => btn.addEventListener('click', () => trocarVista(btn.dataset.vista)));
+document.querySelectorAll('button[data-vista]').forEach(btn => btn.addEventListener('click', () => trocarVista(btn.dataset.vista)));
 ligarHover($('lista'));
 $('lista').addEventListener('scroll', () => { fecharMenu(); fecharCard(); }, { passive: true });
 async function executarAcao(btn) {
@@ -669,6 +684,15 @@ function atualizarEntrada() {
   posicionarEntrada();
 }
 $('buscar').addEventListener('click', buscar);
+$('atualizar').addEventListener('click', buscar);
+function recolherBarra(sim) {
+  document.body.classList.toggle('recolhida', sim);
+  $('recolher').setAttribute('aria-expanded', String(!sim));
+  $('recolher').title = sim ? 'Expandir' : 'Recolher';
+  localStorage.setItem('barraRecolhida', sim ? '1' : '');
+}
+recolherBarra(!!localStorage.getItem('barraRecolhida'));
+$('recolher').addEventListener('click', () => recolherBarra(!document.body.classList.contains('recolhida')));
 $('conta').addEventListener('input', atualizarEntrada);
 $('conta').addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
 atualizarEntrada();
@@ -727,9 +751,8 @@ $('sair').addEventListener('click', async () => {
   await window.app.sairDaConta();
   pararEspera();
   logado = false;
-  cfg = { ignorados:[], baixados:{}, historico:{}, retirados:[] }; itens = []; focado = null; buscaFeita = false; horaBusca = 0; $('navVendidos').textContent = '';
+  cfg = { ignorados:[], baixados:{}, historico:{}, retirados:[] }; itens = []; focado = null; buscaFeita = false; horaBusca = 0; desenharVendidos([], true);
   $('conta').value = ''; $('resumo').innerHTML = ''; $('retirados').innerHTML = '';
-  $('vendidos').innerHTML = '<div class="vazio">Depois da segunda consulta, aqui aparece o que saiu da lista desde a última vez.</div>';
   mostrarFiltros(false);
   fecharCard();
   trocarVista('anuncios');
@@ -744,7 +767,8 @@ $('versaoNova').addEventListener('click', () => window.app.abrirRelease());
   const v = await window.app.verificarVersao();
   $('rodVersao').textContent = 'Versão ' + v.atual;
   if (!v.nova) return;
-  $('versaoNovaTitulo').textContent = 'Versão ' + v.nova + ' disponível';
+  $('versaoNovaTitulo').textContent = 'Versão nova ' + v.nova;
+  $('versaoNova').title = 'Versão ' + v.nova + ' disponível';
   $('versaoNova').hidden = false;
 })();
 </script>
