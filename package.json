@@ -1,6 +1,6 @@
 {
   "name": "anuncios-parados-poe2",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "description": "Mostra os anúncios parados no trade do Path of Exile 2 e avisa quando vale baixar o preço ou tirar. Só avisa: não muda preço nem mexe em arquivo nenhum.",
   "author": "nilmar-ramos",
@@ -36,7 +36,8 @@
       "target": "portable"
     },
     "portable": {
-      "artifactName": "Anuncios Parados POE2.exe"
+      "artifactName": "Anuncios Parados POE2.exe",
+      "unpackDirName": true
     }
   }
 }
