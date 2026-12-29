@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' file: 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self' file:; img-src https://web.poecdn.com">
+<title>Aviso — Anúncios Parados</title>
+<link rel="stylesheet" href="tema.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:transparent; overflow:hidden; color:#f6f0f3; font:15px/1.4 Barlow,sans-serif; }
+  #caixa { padding:16px; }
+  #cartao {
+    position:relative; overflow:hidden; border-radius:14px;
+    background:linear-gradient(160deg, #2a1b26 0%, #17111e 70%);
+    border:1px solid #b9803f;
+    box-shadow:0 8px 20px rgba(0,0,0,.5);
+    opacity:0; transform:translateY(24px);
+    transition:opacity 260ms cubic-bezier(0.23, 1, 0.32, 1), transform 320ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  #cartao.visivel { opacity:1; transform:translateY(0); }
+  #cartao.saindo { transition-duration:180ms; }
+  header { display:flex; align-items:flex-start; gap:12px; padding:14px 12px 10px 16px; }
+  header div { flex:1; min-width:0; }
+  .marca { color:#ff9d66; font-size:13px; font-weight:700; }
+  h1 { margin:1px 0 0; font:700 18px/1.25 var(--titulo); color:#ffdf9f; }
+  #fechar {
+    width:30px; height:30px; flex:none; border:0; border-radius:8px; background:transparent;
+    color:#ddd0da; font:700 20px/1 Barlow,sans-serif; cursor:pointer;
+  }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:0 16px 12px; }
+  .chip { padding:4px 10px; border-radius:8px; border:1px solid; font-size:14px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .chip.baixar { background:#3a2414; border-color:#b86a32; color:#ffd2ae; }
+  .chip.tirar { background:#3a1c1c; border-color:#b85a54; color:#ffd0cc; }
+  ul { list-style:none; margin:0; padding:0 16px; }
+  li {
+    display:flex; align-items:center; gap:12px; padding:8px 0; border-top:1px solid #3a2c40;
+    opacity:0; transform:translateY(6px);
+    transition:opacity 220ms cubic-bezier(0.23, 1, 0.32, 1), transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    transition-delay:var(--atraso);
+  }
+  #cartao.visivel li { opacity:1; transform:none; }
+  .icone { width:52px; height:40px; flex:none; display:flex; align-items:center; justify-content:center; background:#0e0a13; border-radius:6px; }
+  .icone img { max-width:48px; max-height:36px; object-fit:contain; }
+  .info { flex:1; min-width:0; }
+  .nome { display:block; font-weight:700; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nome.raro { color:#ffff77; } .nome.unico { color:#e9a35c; } .nome.magico { color:#9a9aff; }
+  .selo { font-size:14px; font-weight:700; }
+  .selo.baixar { color:#f0a05c; } .selo.tirar { color:#ff948c; }
+  .lado { flex:none; text-align:right; font-variant-numeric:tabular-nums; }
+  .preco { display:block; color:#ffdf9f; font-weight:700; }
+  .idade { display:block; color:#ddd0da; font-size:14px; }
+  #resto { margin:0 16px; padding-top:8px; border-top:1px solid #3a2c40; color:#ddd0da; font-size:14px; }
+  footer { padding:12px 16px 16px; }
+  #abrir {
+    width:100%; padding:10px 12px; border:0; border-radius:10px; background:#c4461a; color:#fff;
+    font:700 16px Barlow,sans-serif; cursor:pointer;
+    transition:background-color 150ms ease, transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  #abrir:active { transform:scale(.98); }
+  #tempo { position:absolute; left:0; right:0; bottom:0; height:3px; background:#ff9d66; transform-origin:left; }
+  :focus-visible { outline:2px solid #ffdf9f; outline-offset:2px; }
+  @media (hover:hover) and (pointer:fine) {
+    #fechar:hover { background:#3a2430; }
+    #abrir:hover { background:#a5370f; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #cartao, li { transform:none; transition:opacity 180ms ease; }
+    #abrir:active { transform:none; }
+  }
+</style>
+</head>
+<body>
+<div id="caixa">
+  <section id="cartao" role="alert">
+    <header>
+      <div>
+        <span class="marca">Anúncios Parados · POE2</span>
+        <h1 id="titulo"></h1>
+      </div>
+      <button id="fechar" type="button" aria-label="Fechar aviso"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="chips" id="chips"></div>
+    <ul id="lista"></ul>
+    <p id="resto" hidden></p>
+    <footer><button id="abrir" type="button">Ver anúncios parados</button></footer>
+    <div id="tempo"></div>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const escapar = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DURACAO = 15000;
+let saindo = false;
+function fechar() {
+  if (saindo) return;
+  saindo = true;
+  $('cartao').classList.add('saindo');
+  $('cartao').classList.remove('visivel');
+  setTimeout(() => window.aviso.fechar(), 190);
+}
+$('fechar').addEventListener('click', fechar);
+$('abrir').addEventListener('click', () => window.aviso.abrir());
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fechar(); });
+
+(async () => {
+  const d = await window.aviso.dados();
+  if (!d) return window.aviso.fechar();
+  const total = d.baixar + d.tirar;
+  $('titulo').textContent = total === 1 ? '1 anúncio parado' : total + ' anúncios parados';
+  $('chips').innerHTML =
+    (d.tirar ? '<span class="chip tirar">' + d.tirar + ' para baixar forte ou tirar</span>' : '') +
+    (d.baixar ? '<span class="chip baixar">' + d.baixar + ' para baixar o preço</span>' : '');
+  $('lista').innerHTML = d.itens.map((i, n) =>
+    '<li style="--atraso:' + (80 + n * 50) + 'ms">' +
+      '<span class="icone">' + (i.icone ? '<img src="' + escapar(i.icone) + '" alt="">' : '') + '</span>' +
+      '<span class="info"><span class="nome ' + i.raridade + '">' + escapar(i.nome) + '</span>' +
+      '<span class="selo ' + i.classe + '">' + (i.classe === 'tirar' ? 'Baixar forte ou tirar' : 'Baixar preço') + '</span></span>' +
+      '<span class="lado"><span class="preco">' + escapar(i.preco) + '</span><span class="idade">' + escapar(i.idade) + '</span></span>' +
+    '</li>').join('');
+  const resto = total - d.itens.length;
+  if (resto > 0) { $('resto').hidden = false; $('resto').textContent = 'E mais ' + resto + (resto === 1 ? ' anúncio' : ' anúncios') + ' na lista.'; }
+  await document.fonts.ready;
+  window.aviso.pronto($('caixa').offsetHeight);
+  setTimeout(() => $('cartao').classList.add('visivel'), 60);
+  const barra = $('tempo').animate([{ transform:'scaleX(1)' }, { transform:'scaleX(0)' }], { duration:DURACAO, easing:'linear', fill:'forwards' });
+  barra.onfinish = fechar;
+  $('cartao').addEventListener('pointerenter', () => barra.pause());
+  $('cartao').addEventListener('pointerleave', () => { if (!saindo) barra.play(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+ANÚNCIOS PARADOS POE2 — como usar
+
+1. Coloque o arquivo "Anuncios Parados POE2.exe" onde preferir.
+2. Abra esse arquivo. Não precisa instalar nada. A abertura
+   pode levar alguns segundos.
+   Se o Windows mostrar um aviso azul (SmartScreen), clique em
+   "Mais informações" e depois em "Executar assim mesmo".
+   Isso acontece porque o app não tem assinatura digital paga.
+
+3. No centro da janela há dois caminhos:
+   - "Entrar com minha conta" abre a página OFICIAL do Path of Exile,
+     onde dá pra entrar pela Steam ou com e-mail e senha. A senha é
+     digitada só lá: este app nunca vê, pede ou guarda senha nenhuma.
+     Depois do login, o app lê só o nome da conta (formato Nome#1234),
+     preenche sozinho e já busca. O site mostra "Logged in as"
+     antes do nome; o app usa só o Nome#1234.
+   - Ou, sem login, digite o nome da conta no jogo no campo
+     "Nome da conta no jogo" (formato Nome#1234) e clique em
+     "Ver meus anúncios".
+   O campo começa vazio: não há conta padrão. Se o login oficial
+   ainda estiver ativo, o app reconhece a conta ao abrir e esconde
+   o botão de entrar. Depois do login ou da busca, o nome fica
+   salvo só para o histórico desta conta.
+   Para usar outra conta, clique em "Sair": isso apaga o nome salvo
+   e a sessão de login guardada no app.
+4. Confira a liga e clique em "Ver meus anúncios".
+
+A janela tem uma barra à esquerda, como um gerenciador de apps:
+Anúncios e Vendeu / saiu. No início, o login, o nome
+da conta e a liga ficam no centro. O app mostra seus anúncios de compra imediata
+(aba da comerciante) numa lista com a imagem oficial de cada
+item. Passe o mouse na coluna Item para ver o card, no estilo
+do jogo, com preço, tempo parado e o aviso.
+A lista vai do mais parado para o mais novo:
+- até 2 dias: ok, espera
+- 2 a 3 dias: observar
+- 3 dias ou mais: aviso para baixar o preço
+- 7 dias ou mais: aviso para baixar forte ou tirar do anúncio
+O app não sugere um preço novo. Quem decide o valor é você.
+
+O que mais ele faz:
+- Resumo: quantos anúncios, a soma de cada moeda anunciada
+  (Divine, Exalted, Chaos e as outras que estiverem na lista)
+  e quantos baixar/tirar. A cotação do poe.ninja serve para
+  ordenar por valor e para comparar o mercado.
+- Depois de cada busca, se houver anúncio para baixar o preço
+  ou para baixar forte ou tirar, aparece um cartão no canto da
+  tela com os itens mais parados. "Ver anúncios parados" traz o
+  app para frente já filtrado nesses itens.
+- "Comparar mercado" em cada item: busca anúncios parecidos de
+  compra imediata e mostra a mediana e o mais barato de uma
+  amostra espalhada (não só dos mais baratos). Em item raro, a
+  comparação é só da mesma base, porque os mods mudam o valor.
+  Se a comparação falhar, ele avisa.
+- Cada item mostra a aba do baú em que está, e dá para filtrar
+  a lista por essa aba. Clique no nome da aba para ver a grade
+  com o item destacado. "Mostrar em cima do jogo" deixa essa
+  grade flutuando por cima do jogo.
+- Buscar na lista, filtrar só parados há 3+/7+ dias e ordenar por
+  tempo parado ou valor.
+- Por item: o botão de três pontos abre um menu para comparar o
+  mercado, ver no trade oficial, marcar
+  "Já baixei" ou "Manter valor por 3 dias" (fica salvo neste computador).
+  "Já baixei" volta a avisar se o preço mudar ou se passarem 7 dias.
+  "Manter valor" segura o preço atual e o aviso volta em 3 dias,
+  ou antes se o preço do anúncio mudar.
+  "Tirei da loja" só tira o item desta lista. O anúncio continua
+  no jogo e no trade. Use quando você já tirou o item da aba e o
+  site ainda não atualizou. O item volta a aparecer se o preço
+  mudar, ou se você clicar em "Mostrar de novo". Quando o trade
+  confirmar que o anúncio saiu, ele deixa de ocupar esse registro.
+- "Vendeu / saiu desde a última vez": comparando com a consulta
+  anterior salva neste computador, mostra o que saiu da lista e
+  por quanto estava anunciado.
+
+VERSÃO NOVA: ao abrir, o app confere no GitHub se saiu uma versão
+nova. Se saiu, aparece um botão na barra da esquerda que abre a
+página de download. Baixe o arquivo novo e troque pelo antigo.
+Suas marcações continuam salvas.
+
+IMPORTANTE: o app SÓ AVISA. Ele não muda preço, não tira anúncio e
+não mexe em arquivo nenhum do jogo. Quem muda o preço é você,
+manualmente no jogo.
+
+Se o trade limitar as consultas, o app mostra o tempo que o site
+pediu para esperar. Quando a contagem acabar, clique de novo.
+O botão "Abrir no navegador" abre a mesma busca no site oficial do trade.

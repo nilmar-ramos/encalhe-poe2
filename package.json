@@ -1,0 +1,42 @@
+{
+  "name": "anuncios-parados-poe2",
+  "version": "1.3.0",
+  "private": true,
+  "description": "Mostra os anúncios parados no trade do Path of Exile 2 e avisa quando vale baixar o preço ou tirar. Só avisa: não muda preço nem mexe em arquivo nenhum.",
+  "author": "nilmar-ramos",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nilmar-ramos/anuncios-parados-poe2.git"
+  },
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.anunciosparados.poe2",
+    "productName": "Anuncios Parados POE2",
+    "files": [
+      "main.js",
+      "preload.js",
+      "preload-aviso.js",
+      "preload-guia.js",
+      "renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "afterPack": "build/icone-exe.js",
+    "win": {
+      "icon": "assets/icone.ico",
+      "signAndEditExecutable": false,
+      "target": "portable"
+    },
+    "portable": {
+      "artifactName": "Anuncios Parados POE2.exe"
+    }
+  }
+}

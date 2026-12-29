@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Anúncios Parados POE2</title>
+<link rel="stylesheet" href="tema.css">
+<link rel="stylesheet" href="bau.css">
+<link rel="stylesheet" href="index.css">
+</head>
+<body data-vista="anuncios" class="entrada-centro">
+<aside class="lateral">
+  <div class="marca">
+    <img src="../assets/icone.png" alt="">
+    <div><strong>Anúncios Parados</strong><span>Path of Exile 2</span></div>
+  </div>
+  <nav class="nav" aria-label="Seções">
+    <button type="button" class="on" data-vista="anuncios"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-6.1 6.1a2 2 0 0 1-2.8 0l-7-7a2 2 0 0 1-.6-1.4Z"/><circle cx="8" cy="8" r="1.3"/></svg>Anúncios<span class="conta-nav" id="navAnuncios"></span></button>
+    <button type="button" data-vista="vendidos"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/></svg>Vendeu / saiu<span class="conta-nav" id="navVendidos"></span></button>
+  </nav>
+  <div id="encaixeLateral"></div>
+  <p class="so-avisa">Só leitura e aviso. Você muda o preço no jogo.</p>
+  <button type="button" id="versaoNova" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4.5 20h15"/></svg><span><strong id="versaoNovaTitulo"></strong><span>Abrir a página de download</span></span></button>
+</aside>
+<header class="topo">
+  <h1 id="tituloVista">Anúncios</h1>
+  <span id="subVista"></span>
+</header>
+<main>
+    <p id="status"></p>
+    <div id="retirados"></div>
+    <div id="painelEntrada">
+      <div class="conta-box" id="caixaConta">
+        <div id="blocoLogin">
+          <button id="entrar" class="principal">Entrar com minha conta</button>
+          <p class="nota" id="notaLogin">Login da conta oficial.</p>
+        </div>
+        <div class="ou" id="divisorOu"><span>ou sem login</span></div>
+        <div id="blocoNome">
+          <label for="conta">Nome da conta no jogo</label>
+          <input id="conta" placeholder="Nome#1234" autocomplete="off">
+        </div>
+        <div class="liga-campo">
+          <label for="liga">Liga</label>
+          <select id="liga"><option selected>Conquerors of Wraeclast</option></select>
+        </div>
+        <button id="buscar">Ver meus anúncios</button>
+        <button id="navegador">Abrir no navegador</button>
+        <button id="sair" class="oculto">Sair</button>
+      </div>
+    </div>
+    <section class="vista" id="vistaAnuncios">
+      <div id="resumo"></div>
+      <div class="ferramentas oculto" id="filtros">
+        <div>
+          <label for="filtroNome">Buscar na lista</label>
+          <input id="filtroNome" placeholder="nome ou base..." size="22">
+        </div>
+        <div>
+          <label for="filtroTempo">Mostrar</label>
+          <select id="filtroTempo">
+            <option value="0">Todos</option>
+            <option value="3">Só parados há 3+ dias</option>
+            <option value="7">Só parados há 7+ dias</option>
+          </select>
+        </div>
+        <div id="campoAba" class="oculto">
+          <label for="filtroAba">Aba do baú</label>
+          <select id="filtroAba"><option value="">Todas</option></select>
+        </div>
+        <div>
+          <label for="ordenar">Ordenar por</label>
+          <select id="ordenar">
+            <option value="dias">Mais parado primeiro</option>
+            <option value="valor">Maior valor primeiro</option>
+            <option value="preco">Menor preço primeiro</option>
+          </select>
+        </div>
+      </div>
+      <div id="lista"></div>
+    </section>
+    <section class="vista oculto" id="vistaVendidos">
+      <div id="vendidos"><div class="vazio">Depois da segunda consulta, aqui aparece o que saiu da lista desde a última vez.</div></div>
+    </section>
+</main>
+<footer class="rodape">
+  <span id="rodConta"></span>
+  <span>Liga <b id="rodLiga"></b></span>
+  <span id="rodHora"></span>
+  <span class="legal">Sem vínculo com a Grinding Gear Games.</span>
+  <span id="rodVersao"></span>
+</footer>
+<div id="cardItem" hidden></div>
+<div id="menuAcoes" hidden role="menu"></div>
+<div id="carregando" role="status" aria-label="Carregando"><span class="spin" aria-hidden="true"></span></div>
+<dialog id="bau" aria-labelledby="bauTitulo">
+  <header><h2 id="bauTitulo">Onde está no baú</h2><button type="button" id="bauFechar" aria-label="Fechar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+  <span class="aba-bau" id="bauAba"></span>
+  <div id="bauGrade"></div>
+  <p id="bauNome"></p>
+  <p id="bauPos"></p>
+  <button type="button" class="principal" id="bauGuia">Mostrar em cima do jogo</button>
+</dialog>
+<script src="bau.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const moedaPt = { exalted:'Exalted', chaos:'Chaos', divine:'Divine', regal:'Regal', alch:'Alchemy', alchemy:'Alchemy', vaal:'Vaal', aug:'Augmentation', transmute:'Transmutation', annul:'Annulment', mirror:'Mirror' };
+let itens = [], cotacao = null, cfg = { ignorados:[], baixados:{}, historico:{}, retirados:[] }, focado = null, logado = false, cargas = 0, esperaTimer = 0, buscaFeita = false;
+function textoEspera(segundos) {
+  const s = Math.max(0, Math.ceil(Number(segundos) || 0));
+  const m = Math.floor(s / 60), r = s % 60;
+  if (!m) return r + (r === 1 ? ' segundo' : ' segundos');
+  if (!r) return m + (m === 1 ? ' minuto' : ' minutos');
+  return m + (m === 1 ? ' minuto' : ' minutos') + ' e ' + r + (r === 1 ? ' segundo' : ' segundos');
+}
+function pararEspera() { clearInterval(esperaTimer); esperaTimer = 0; }
+function mostrarLimite(segundos) {
+  pararEspera();
+  $('status').className = 'erro';
+  const total = Math.max(0, Math.ceil(Number(segundos) || 0));
+  if (!total) {
+    $('status').textContent = 'O trade limitou as consultas. Espere um pouco e clique em “Ver meus anúncios”.';
+    return;
+  }
+  const fim = Date.now() + total * 1000;
+  const tick = () => {
+    const resto = Math.ceil((fim - Date.now()) / 1000);
+    if (resto <= 0) {
+      pararEspera();
+      $('status').textContent = 'O tempo informado pelo trade acabou. Clique em “Ver meus anúncios”.';
+      return;
+    }
+    $('status').textContent = 'O trade limitou as consultas. Faltam ' + textoEspera(resto) + '.';
+  };
+  tick();
+  esperaTimer = setInterval(tick, 1000);
+}
+function carregando(ligado) {
+  cargas = Math.max(0, cargas + (ligado ? 1 : -1));
+  const el = $('carregando');
+  el.classList.toggle('oculto', cargas === 0);
+  document.body.setAttribute('aria-busy', cargas ? 'true' : 'false');
+}
+const comparacoes = {};
+const titulos = { anuncios:'Anúncios', vendidos:'Vendeu / saiu' };
+const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista desde a última consulta' };
+let horaBusca = 0;
+function atualizarRodape() {
+  const temNome = !!$('conta').value.trim();
+  $('rodConta').className = logado ? 'logado' : temNome ? 'nome' : '';
+  $('rodConta').textContent = logado ? 'Conta conectada' : temNome ? 'Só pelo nome da conta' : 'Sem conta';
+  const op = $('liga').selectedOptions[0];
+  $('rodLiga').textContent = op ? op.textContent : '';
+  $('rodHora').textContent = horaBusca ? 'Consultado às ' + new Date(horaBusca).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) : '';
+  $('navAnuncios').textContent = buscaFeita ? naLista().length : '';
+}
+const escapar = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const idadeDias = iso => (Date.now() - new Date(iso).getTime()) / 86400000;
+const idadeTexto = d => d < 1 ? 'hoje' : d < 2 ? '1 dia' : Math.floor(d) + ' dias';
+const fmt = n => n == null ? '—' : (Math.round(n * 10) / 10).toLocaleString('pt-BR');
+function chaveMoeda(m) { return m === 'alchemy' ? 'alch' : m; }
+function precoEx(item) {
+  const moeda = chaveMoeda(item.moeda);
+  if (!cotacao || item.preco == null || !cotacao.emDivine[moeda]) return null;
+  return item.preco * cotacao.emDivine[moeda] / cotacao.emDivine.exalted;
+}
+function precoTexto(item) {
+  return item.preco != null ? fmt(item.preco) + ' ' + (moedaPt[item.moeda] || item.moeda) : 'sem preço';
+}
+const DIAS_MANTER = 3;
+function normalizarMantidos(lista) {
+  const agora = Date.now();
+  return (Array.isArray(lista) ? lista : []).map(x => {
+    if (typeof x === 'string' && x) return { id: x, preco: null, moeda: null, ate: agora + DIAS_MANTER * 86400000 };
+    if (x && typeof x.id === 'string' && Number(x.ate) > agora) return { id: x.id, preco: x.preco == null ? null : x.preco, moeda: x.moeda || null, ate: Number(x.ate) };
+    return null;
+  }).filter(Boolean).slice(0, 500);
+}
+function registroMantido(item) {
+  const reg = (cfg.ignorados || []).find(x => x && x.id === item.id);
+  if (!reg || Number(reg.ate) <= Date.now()) return null;
+  if (reg.preco != null && String(reg.preco) + '|' + chaveMoeda(reg.moeda) !== String(item.preco) + '|' + chaveMoeda(item.moeda)) return null;
+  return reg;
+}
+function textoMantido(item) {
+  const reg = registroMantido(item);
+  if (!reg) return '';
+  const resto = reg.ate - Date.now();
+  if (resto < 86400000) return 'Mantém o valor. O aviso volta hoje.';
+  if (resto < 2 * 86400000) return 'Mantém o valor. O aviso volta amanhã.';
+  return 'Mantém o valor. O aviso volta em ' + Math.ceil(resto / 86400000) + ' dias.';
+}
+function avaliar(item) {
+  const d = idadeDias(item.anunciadoEm);
+  const jaBaixei = cfg.baixados[item.id] != null && cfg.baixados[item.id] === item.preco + '|' + item.moeda && d < 7;
+  if (jaBaixei) return { classe:'feito', selo:'Já baixei', texto:'Você marcou que já baixou. Volta a avisar se o preço mudar ou passar de 7 dias.' };
+  if (d < 2) return { classe:'ok', selo:'Ok', texto:'Anúncio novo, espera.' };
+  if (d < 3) return { classe:'observar', selo:'Observar', texto:'Parado há mais de 2 dias.' };
+  if (d >= 7) return { classe:'tirar', selo:'Baixar forte ou tirar', texto:'Parado há 7 dias ou mais.' };
+  return { classe:'baixar', selo:'Baixar preço', texto:'Parado há 3 dias ou mais.' };
+}
+const DIAS_RETIRADO = 7;
+function normalizarRetirados(lista) {
+  const limite = Date.now() - DIAS_RETIRADO * 86400000;
+  return (Array.isArray(lista) ? lista : []).map(x => {
+    if (!x || typeof x.id !== 'string' || !x.id) return null;
+    const quando = Number(x.quando) || 0;
+    if (quando < limite) return null;
+    return { id: x.id, quando, preco: x.preco == null ? null : x.preco, moeda: x.moeda || null };
+  }).filter(Boolean).slice(0, 500);
+}
+function registroRetirado(item) {
+  const reg = (cfg.retirados || []).find(x => x && x.id === item.id);
+  if (!reg) return null;
+  if (reg.preco != null && String(reg.preco) + '|' + chaveMoeda(reg.moeda) !== String(item.preco) + '|' + chaveMoeda(item.moeda)) return null;
+  return reg;
+}
+function naLista() { return itens.filter(i => !registroRetirado(i)); }
+function limparRetirados() {
+  const ids = new Set(itens.map(i => i.id));
+  cfg.retirados = normalizarRetirados(cfg.retirados).filter(x => {
+    if (!ids.has(x.id)) return false;
+    const item = itens.find(i => i.id === x.id);
+    return item && registroRetirado(item);
+  });
+}
+function atualizarRetirados() {
+  const lista = naLista();
+  const n = itens.length - lista.length;
+  if (!buscaFeita || !n) { $('retirados').innerHTML = ''; return; }
+  $('retirados').innerHTML = '<span>' + n + (n === 1 ? ' anúncio fora da lista' : ' anúncios fora da lista') + ', porque você marcou que tirou da loja.</span>' +
+    '<button type="button" class="mini" id="mostrarRetirados">Mostrar de novo</button>';
+}
+function textoStatusLista(conta, total, truncado) {
+  const n = naLista().length;
+  $('status').className = '';
+  $('status').textContent = n + ' anúncio(s) de ' + conta + (truncado ? ' (mostrando os 100 mais antigos)' : '');
+}
+function itensVisiveis() {
+  const nome = $('filtroNome').value.trim().toLowerCase();
+  const diasMin = Number($('filtroTempo').value);
+  const aba = $('filtroAba').value;
+  let lista = naLista().filter(i => idadeDias(i.anunciadoEm) >= diasMin && (!aba || i.aba === aba) && (!nome || (i.nome + ' ' + i.base + ' ' + i.aba).toLowerCase().includes(nome)));
+  const ord = $('ordenar').value;
+  lista.sort((a, b) => ord === 'valor' ? (precoEx(b) || 0) - (precoEx(a) || 0) : ord === 'preco' ? (precoEx(a) ?? 1e18) - (precoEx(b) ?? 1e18) : idadeDias(b.anunciadoEm) - idadeDias(a.anunciadoEm));
+  return lista;
+}
+function textoAba(item) { return item.aba ? 'Aba: ' + item.aba : ''; }
+const temPosicao = i => !!i.aba && Number.isFinite(i.abaX) && Number.isFinite(i.abaY);
+const caixaBau = i => ({ x: i.abaX, y: i.abaY, w: i.largura || 1, h: i.altura || 1 });
+let dadosBau = null;
+function abrirBau(item) {
+  if (!item || !temPosicao(item)) return;
+  fecharCard(); fecharMenu();
+  dadosBau = {
+    aba: item.aba, nome: item.nome, icone: item.icone, alvo: caixaBau(item),
+    outros: naLista().filter(i => i.id !== item.id && i.aba === item.aba && temPosicao(i)).map(caixaBau)
+  };
+  $('bauAba').textContent = item.aba;
+  $('bauGrade').innerHTML = htmlGradeBau(dadosBau);
+  $('bauNome').textContent = item.nome;
+  $('bauPos').textContent = textoPosicaoBau(dadosBau.alvo);
+  $('bau').showModal();
+}
+$('bauFechar').addEventListener('click', () => $('bau').close());
+$('bau').addEventListener('click', e => {
+  const r = $('bau').getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('bau').close();
+});
+$('bauGuia').addEventListener('click', () => { if (dadosBau) window.app.guiaBau(dadosBau); $('bau').close(); });
+function atualizarAbas() {
+  const atual = $('filtroAba').value;
+  const contagem = {};
+  naLista().forEach(i => { if (i.aba) contagem[i.aba] = (contagem[i.aba] || 0) + 1; });
+  const abas = Object.keys(contagem).sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  $('campoAba').classList.toggle('oculto', !abas.length);
+  $('filtroAba').innerHTML = '<option value="">Todas</option>' + abas.map(a => '<option value="' + escapar(a) + '">' + escapar(a) + ' (' + contagem[a] + ')</option>').join('');
+  $('filtroAba').value = abas.includes(atual) ? atual : '';
+}
+function mostrarFiltros(ligado) {
+  $('filtros').classList.toggle('oculto', !ligado);
+}
+function posicionarEntrada() {
+  const noCentro = !buscaFeita && !itens.length && document.body.dataset.vista === 'anuncios';
+  const destino = noCentro ? $('painelEntrada') : $('encaixeLateral');
+  if ($('caixaConta').parentElement !== destino) destino.appendChild($('caixaConta'));
+  document.body.classList.toggle('entrada-centro', noCentro);
+  $('painelEntrada').classList.toggle('oculto', !noCentro);
+  $('lista').classList.toggle('oculto', noCentro);
+}
+function trocarVista(nome) {
+  document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.vista === nome));
+  $('vistaAnuncios').classList.toggle('oculto', nome !== 'anuncios');
+  $('vistaVendidos').classList.toggle('oculto', nome !== 'vendidos');
+  $('tituloVista').textContent = titulos[nome] || 'Anúncios';
+  $('subVista').textContent = subtitulos[nome] || '';
+  document.body.dataset.vista = nome;
+  posicionarEntrada();
+  fecharCard();
+  fecharMenu();
+}
+function classeRaridade(item) {
+  if (item.frameType === 3 || item.raridade === 'Unique') return 'unico';
+  if (item.frameType === 2 || item.raridade === 'Rare') return 'raro';
+  if (item.frameType === 1 || item.raridade === 'Magic') return 'magico';
+  return 'normal';
+}
+let cardTimer = 0, cardAberto = false, cardItemId = null, menuItemId = null;
+function htmlCard(item) {
+  const a = avaliar(item);
+  const raroNome = item.nome && item.tipo && item.nome !== item.tipo;
+  const linhas = arr => (arr || []).map(t => '<div class="mod">' + escapar(t) + '</div>').join('');
+  return '<div class="placa ' + classeRaridade(item) + '">' +
+    '<div class="cabeca">' + escapar(item.nome) + (raroNome ? '<small>' + escapar(item.tipo) + '</small>' : '') + '</div>' +
+    (item.propriedades || []).map(t => '<div class="prop">' + escapar(t) + '</div>').join('') +
+    ((item.requisitos || []).length ? '<div class="risco"></div><div class="req">' + item.requisitos.map(escapar).join('<br>') + '</div>' : '') +
+    ((item.implicitos || []).length ? '<div class="risco"></div>' + (item.implicitos || []).map(t => '<div class="mod implicito">' + escapar(t) + '</div>').join('') : '') +
+    ((item.encantos || []).length ? '<div class="risco"></div>' + linhas(item.encantos) : '') +
+    ((item.explicitos || []).length ? '<div class="risco"></div>' + linhas(item.explicitos) : '') +
+    ((item.runas || []).length ? '<div class="risco"></div>' + linhas(item.runas) : '') +
+    (item.corrompido ? '<div class="aviso-corrupto">Corrompido</div>' : '') +
+    (item.sabor ? '<div class="sabor">' + escapar(item.sabor) + '</div>' : '') +
+    (item.icone ? '<img src="' + escapar(item.icone) + '" alt="">' : '') +
+    '<div class="loja">' + escapar(precoTexto(item)) + ' · ' + idadeTexto(idadeDias(item.anunciadoEm)) + (item.aba ? ' · ' + escapar(textoAba(item)) : '') + '<br>' + escapar(registroMantido(item) ? 'Mantém o valor' : a.selo) + ' · ' + escapar(registroMantido(item) ? textoMantido(item) : a.texto) + '</div>' +
+  '</div>';
+}
+function posicionarCard(ev) {
+  const card = $('cardItem');
+  const margem = 14;
+  let x = (ev.clientX || 0) + 18;
+  let y = (ev.clientY || 0) + 18;
+  const w = card.offsetWidth || 400;
+  const h = card.offsetHeight || 280;
+  if (x + w > innerWidth - margem) x = Math.max(margem, (ev.clientX || 0) - w - 12);
+  if (y + h > innerHeight - margem) y = Math.max(margem, innerHeight - h - margem);
+  card.style.setProperty('--cx', x + 'px');
+  card.style.setProperty('--cy', y + 'px');
+}
+function abrirCard(item, ev) {
+  const card = $('cardItem');
+  card.hidden = false;
+  card.innerHTML = htmlCard(item);
+  posicionarCard(ev);
+  cardAberto = true;
+  cardItemId = item.id;
+}
+function fecharCard() {
+  clearTimeout(cardTimer);
+  const card = $('cardItem');
+  cardAberto = false;
+  cardItemId = null;
+  card.hidden = true;
+  card.innerHTML = '';
+}
+function pedirCard(item, ev) {
+  clearTimeout(cardTimer);
+  abrirCard(item, ev);
+}
+function ligarHover(raiz) {
+  raiz.addEventListener('pointerover', e => {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    if (e.target.closest('button[data-bau]')) { fecharCard(); return; }
+    const alvo = e.target.closest('td.item');
+    if (!alvo) return;
+    const linha = alvo.closest('[data-foco]');
+    if (!linha) return;
+    const item = itens.find(i => i.id === linha.dataset.foco);
+    if (item) pedirCard(item, e);
+  });
+  raiz.addEventListener('pointermove', e => {
+    if (!cardAberto && !cardTimer) return;
+    if (e.target.closest('td.item')) posicionarCard(e);
+  });
+  raiz.addEventListener('pointerout', e => {
+    const saiu = e.target.closest('td.item');
+    if (!saiu) return;
+    if (e.relatedTarget && saiu.contains(e.relatedTarget)) return;
+    fecharCard();
+  });
+}
+const ordemMoeda = ['divine', 'exalted', 'chaos', 'regal', 'alch', 'vaal', 'annul', 'mirror', 'aug', 'transmute'];
+function somasMoeda(lista) {
+  const mapa = {};
+  lista.forEach(item => {
+    if (item.preco == null || !item.moeda) return;
+    const moeda = chaveMoeda(item.moeda);
+    mapa[moeda] = (mapa[moeda] || 0) + Number(item.preco);
+  });
+  return Object.keys(mapa).sort((a, b) => {
+    const ia = ordemMoeda.indexOf(a), ib = ordemMoeda.indexOf(b);
+    if (ia === -1 && ib === -1) return a.localeCompare(b);
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  }).map(moeda => ({ moeda, total: mapa[moeda] }));
+}
+function desenharResumo() {
+  atualizarRodape();
+  const lista = naLista();
+  if (!lista.length) { $('resumo').innerHTML = ''; return; }
+  const ativos = lista.filter(i => !registroMantido(i));
+  const baixar = ativos.filter(i => avaliar(i).classe === 'baixar').length;
+  const tirar = ativos.filter(i => avaliar(i).classe === 'tirar').length;
+  const moedas = somasMoeda(lista).map(s =>
+    '<span class="chip moeda ' + escapar(s.moeda) + '"><b>' + fmt(s.total) + '</b><span>' + escapar(moedaPt[s.moeda] || s.moeda) + '</span></span>'
+  ).join('');
+  $('resumo').innerHTML = '<span class="chip total"><b>' + lista.length + '</b><span>anúncios</span></span>' +
+    moedas +
+    '<span class="chip baixar"><b>' + baixar + '</b><span>para baixar</span></span>' +
+    '<span class="chip tirar"><b>' + tirar + '</b><span>para baixar forte ou tirar</span></span>';
+}
+function fecharMenu() {
+  const menu = $('menuAcoes');
+  menu.hidden = true;
+  menu.innerHTML = '';
+  menuItemId = null;
+}
+function abrirMenu(btn) {
+  const item = itens.find(i => i.id === btn.dataset.menu);
+  if (!item) return;
+  const a = avaliar(item);
+  const mantido = !!registroMantido(item);
+  const menu = $('menuAcoes');
+  menu.innerHTML =
+    (temPosicao(item) ? '<button type="button" role="menuitem" data-acao="bau" data-id="' + escapar(item.id) + '">Onde está no baú</button>' : '') +
+    '<button type="button" role="menuitem" data-acao="comparar" data-id="' + item.id + '">Comparar mercado</button>' +
+    '<button type="button" role="menuitem" data-acao="abrir" data-id="' + item.id + '">Ver no trade</button>' +
+    ((a.classe === 'baixar' || a.classe === 'tirar') ? '<button type="button" role="menuitem" data-acao="baixei" data-id="' + item.id + '">Já baixei</button>' : '') +
+    '<button type="button" role="menuitem" data-acao="manter" data-id="' + item.id + '">' + (mantido ? 'Voltar a avisar' : 'Manter valor por 3 dias') + '</button>' +
+    '<button type="button" role="menuitem" data-acao="retirar" data-id="' + item.id + '">Tirei da loja</button>';
+  menu.hidden = false;
+  menuItemId = item.id;
+  const r = btn.getBoundingClientRect();
+  const w = menu.offsetWidth || 210;
+  const h = menu.offsetHeight || 180;
+  let x = r.right - w;
+  let y = r.bottom + 4;
+  if (x < 8) x = 8;
+  if (x + w > innerWidth - 8) x = innerWidth - w - 8;
+  if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 4);
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+}
+function desenharLista() {
+  fecharMenu();
+  if (!buscaFeita && !itens.length) return;
+  atualizarRetirados();
+  if (!naLista().length) {
+    mostrarFiltros(false);
+    $('lista').innerHTML = '<div class="vazio">' + (itens.length ? 'Nenhum anúncio na lista. Os que você tirou da loja ficam de fora até o trade atualizar.' : 'Nenhum anúncio encontrado.') + '</div>';
+    return;
+  }
+  const lista = itensVisiveis();
+  mostrarFiltros(true);
+  if (!lista.length) { $('lista').innerHTML = '<div class="vazio">Nada com esse filtro.</div>'; return; }
+  $('lista').innerHTML = '<table><thead><tr><th>Item</th><th>Preço</th><th>Anunciado há</th><th>Aviso</th><th></th></tr></thead><tbody>' + lista.map(item => {
+    const a = avaliar(item);
+    const mantido = !!registroMantido(item);
+    const comp = comparacoes[item.id];
+    let mercado = '';
+    if (comp) mercado = comp.ok ? '<div class="meta">Mercado: mediana ~' + fmt(comp.medianaEx) + ' Ex · mais barato ~' + fmt(comp.menorEx) + ' Ex</div>' : '<div class="meta">Sem comparação: ' + escapar(comp.error) + '</div>';
+    const dica = mantido ? textoMantido(item) : a.texto;
+    return '<tr class="' + (mantido ? 'mantido ' : '') + (item.id === focado ? 'foco' : '') + '" data-foco="' + escapar(item.id) + '">' +
+      '<td class="item">' + (item.icone ? '<img src="' + escapar(item.icone) + '" alt="">' : '') +
+        '<span class="bloco"><span class="nome ' + classeRaridade(item) + '">' + escapar(item.nome) + '</span>' +
+        '<span class="dica">' + escapar(dica) + '</span>' + (temPosicao(item) ? '<button type="button" class="aba" data-bau="' + escapar(item.id) + '" title="Ver onde está no baú">' + escapar(textoAba(item)) + '</button>' : item.aba ? '<span class="aba">' + escapar(textoAba(item)) + '</span>' : '') + mercado + '</span></td>' +
+      '<td class="preco">' + precoTexto(item) + '</td>' +
+      '<td class="idade">' + idadeTexto(idadeDias(item.anunciadoEm)) + '</td>' +
+      '<td><span class="selo ' + (mantido ? 'feito' : a.classe) + '">' + (mantido ? 'Mantém o valor' : a.selo) + '</span></td>' +
+      '<td class="acoes"><button type="button" class="menu-btn" data-menu="' + escapar(item.id) + '" aria-label="Ações de ' + escapar(item.nome) + '" aria-haspopup="menu">' +
+        '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="3.5" r="1.35" fill="currentColor"/><circle cx="8" cy="8" r="1.35" fill="currentColor"/><circle cx="8" cy="12.5" r="1.35" fill="currentColor"/></svg>' +
+      '</button></td></tr>';
+  }).join('') + '</tbody></table>';
+}
+function desenharVendidos(vendidos, quandoAnterior) {
+  if (!vendidos) return;
+  $('navVendidos').textContent = vendidos.length || '';
+  if (!vendidos.length) {
+    $('vendidos').innerHTML = '<div class="vazio">Nada saiu da lista desde a última consulta' + (quandoAnterior ? ' (' + new Date(quandoAnterior).toLocaleString('pt-BR') + ')' : '') + '.</div>';
+    return;
+  }
+  $('vendidos').innerHTML = vendidos.map(i => '<div class="vendido"><span>' + escapar(i.nome) + '</span><span>estava por ' + precoTexto(i) + '</span></div>').join('') +
+    '<p class="so-avisa" style="padding:8px 0 0">Saiu pode ser venda ou você ter tirado do anúncio.</p>';
+}
+async function salvarCfg() {
+  cfg.ignorados = normalizarMantidos(cfg.ignorados);
+  cfg.retirados = normalizarRetirados(cfg.retirados);
+  await window.app.salvarConfig({ conta: $('conta').value.trim(), liga: $('liga').value, ignorados: cfg.ignorados, baixados: cfg.baixados, historico: cfg.historico, retirados: cfg.retirados });
+}
+function normalizarConta(valor) {
+  const s = String(valor || '').trim().replace(/^logged in as\s+/i, '');
+  const m = s.match(/([^\s#]+#\d{4})\b/);
+  return m ? m[1] : '';
+}
+let sessaoBusca = 0, buscando = false;
+function paradosAgora() {
+  return naLista().filter(i => !registroMantido(i) && ['baixar', 'tirar'].includes(avaliar(i).classe))
+    .sort((a, b) => idadeDias(b.anunciadoEm) - idadeDias(a.anunciadoEm));
+}
+function avisarParados(lista) {
+  if (!lista.length) return;
+  window.app.avisarParados({
+    baixar: lista.filter(i => avaliar(i).classe === 'baixar').length,
+    tirar: lista.filter(i => avaliar(i).classe === 'tirar').length,
+    itens: lista.slice(0, 3).map(i => ({
+      nome: i.nome, preco: precoTexto(i), idade: idadeTexto(idadeDias(i.anunciadoEm)),
+      classe: avaliar(i).classe, raridade: classeRaridade(i), icone: i.icone
+    }))
+  });
+}
+async function buscar() {
+  if (buscando) return;
+  const conta = normalizarConta($('conta').value) || $('conta').value.trim(), liga = $('liga').value;
+  if (normalizarConta(conta)) $('conta').value = normalizarConta(conta);
+  trocarVista('anuncios');
+  if (!conta) {
+    $('status').className = 'erro';
+    $('status').textContent = 'Entre com sua conta ou digite o nome no formato Nome#1234.';
+    $('conta').focus();
+    return;
+  }
+  buscando = true;
+  $('buscar').disabled = true;
+  pararEspera();
+  $('status').className = ''; $('status').textContent = '';
+  carregando(true);
+  const minha = sessaoBusca;
+  try {
+    const [r, c] = await Promise.all([window.app.buscarAnuncios(conta, liga), window.app.cotacao(liga)]);
+    if (minha !== sessaoBusca) return;
+    cotacao = c && c.ok ? c : null;
+    if (!r.ok) {
+      if (r.esperar || /limitou as consultas/.test(r.error || '')) mostrarLimite(r.esperar);
+      else { $('status').className = 'erro'; $('status').textContent = r.error + ' Depois clique em “Ver meus anúncios” para tentar de novo.'; }
+      return;
+    }
+    itens = r.itens; buscaFeita = true; horaBusca = Date.now();
+    atualizarRodape();
+    limparRetirados();
+    const lista = naLista();
+    focado = lista[0] ? lista[0].id : null;
+    const chave = conta + '|' + liga;
+    const anterior = cfg.historico[chave];
+    let vendidos = null;
+    if (anterior && anterior.itens) {
+      const idsAgora = new Set(itens.map(i => i.id));
+      vendidos = anterior.itens.filter(i => !idsAgora.has(i.id));
+    }
+    cfg.historico[chave] = { quando: Date.now(), itens: itens.map(i => ({ id:i.id, nome:i.nome, base:i.base, preco:i.preco, moeda:i.moeda })) };
+    await salvarCfg();
+    desenharVendidos(vendidos, anterior && anterior.quando);
+    atualizarAbas();
+    atualizarRetirados();
+    if (!itens.length) {
+      $('status').textContent = 'Nenhum anúncio de compra imediata para ' + conta + ' nesta liga.';
+      $('lista').innerHTML = '<div class="vazio">Nenhum anúncio encontrado.</div>'; $('resumo').innerHTML = '';
+      mostrarFiltros(false);
+      posicionarEntrada();
+      return;
+    }
+    if (!lista.length) {
+      $('status').textContent = 'Nenhum anúncio na lista de ' + conta + '.';
+      $('resumo').innerHTML = '';
+      desenharLista(); posicionarEntrada();
+      return;
+    }
+    textoStatusLista(conta, r.total, r.truncado);
+    desenharResumo(); desenharLista(); posicionarEntrada();
+    avisarParados(paradosAgora());
+  } catch (e) {
+    $('status').className = 'erro'; $('status').textContent = 'Algo deu errado na consulta. Tente de novo.';
+  } finally { buscando = false; $('buscar').disabled = false; carregando(false); posicionarEntrada(); }
+}
+document.querySelectorAll('.nav button').forEach(btn => btn.addEventListener('click', () => trocarVista(btn.dataset.vista)));
+ligarHover($('lista'));
+$('lista').addEventListener('scroll', () => { fecharMenu(); fecharCard(); }, { passive: true });
+async function executarAcao(btn) {
+  const item = itens.find(i => i.id === btn.dataset.id); if (!item) return;
+  const acao = btn.dataset.acao;
+  if (acao === 'comparar') {
+    fecharMenu();
+    carregando(true);
+    try {
+      const comp = await window.app.compararMercado(item, $('liga').value, $('conta').value.trim());
+      if (comp && !comp.ok && comp.esperar) comp.error = 'O trade limitou as consultas. Espere ' + textoEspera(comp.esperar) + '.';
+      comparacoes[item.id] = comp;
+      desenharResumo(); desenharLista();
+    } finally { carregando(false); }
+  } else if (acao === 'bau') { abrirBau(item); }
+  else if (acao === 'abrir') { fecharMenu(); window.app.abrirItemNavegador(item, $('liga').value); }
+  else if (acao === 'baixei') {
+    cfg.baixados[item.id] = item.preco + '|' + item.moeda;
+    cfg.ignorados = normalizarMantidos(cfg.ignorados).filter(x => x.id !== item.id);
+    await salvarCfg(); desenharResumo(); desenharLista();
+  }
+  else if (acao === 'manter') {
+    const atuais = normalizarMantidos(cfg.ignorados).filter(x => x.id !== item.id);
+    if (!registroMantido(item)) atuais.push({ id: item.id, preco: item.preco, moeda: item.moeda, ate: Date.now() + DIAS_MANTER * 86400000 });
+    cfg.ignorados = atuais;
+    await salvarCfg(); desenharResumo(); desenharLista();
+  }
+  else if (acao === 'retirar') {
+    fecharMenu();
+    const atuais = normalizarRetirados(cfg.retirados).filter(x => x.id !== item.id);
+    atuais.push({ id: item.id, quando: Date.now(), preco: item.preco, moeda: item.moeda });
+    cfg.retirados = atuais;
+    if (focado === item.id) {
+      const resto = naLista();
+      focado = resto[0] ? resto[0].id : null;
+    }
+    await salvarCfg();
+    atualizarAbas();
+    desenharResumo();
+    if (!naLista().length) {
+      $('status').textContent = 'Nenhum anúncio na lista.';
+      desenharLista(); posicionarEntrada();
+      return;
+    }
+    textoStatusLista($('conta').value.trim());
+    $('status').textContent += '. Saiu só da lista. O anúncio continua no jogo.';
+    desenharLista();
+  }
+}
+$('retirados').addEventListener('click', async e => {
+  if (!e.target.closest('#mostrarRetirados')) return;
+  cfg.retirados = [];
+  await salvarCfg();
+  atualizarAbas();
+  textoStatusLista($('conta').value.trim());
+  desenharResumo(); desenharLista(); posicionarEntrada();
+});
+$('lista').addEventListener('click', e => {
+  const bauBtn = e.target.closest('button[data-bau]');
+  if (bauBtn) { abrirBau(itens.find(i => i.id === bauBtn.dataset.bau)); return; }
+  const menuBtn = e.target.closest('button[data-menu]');
+  if (menuBtn) {
+    if (menuItemId === menuBtn.dataset.menu && !$('menuAcoes').hidden) fecharMenu();
+    else abrirMenu(menuBtn);
+    return;
+  }
+  const row = e.target.closest('[data-foco]');
+  if (row) { focado = row.dataset.foco; desenharLista(); }
+});
+$('menuAcoes').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-acao]');
+  if (btn) executarAcao(btn);
+});
+document.addEventListener('click', e => {
+  if ($('menuAcoes').hidden) return;
+  if (e.target.closest('#menuAcoes') || e.target.closest('button[data-menu]')) return;
+  fecharMenu();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenu(); });
+function atualizarEntrada() {
+  const temNome = !!$('conta').value.trim();
+  $('caixaConta').classList.toggle('logado', logado);
+  $('caixaConta').classList.toggle('tem-nome', temNome || logado);
+  $('entrar').classList.toggle('principal', !temNome && !logado);
+  $('buscar').classList.toggle('principal', temNome || logado);
+  $('sair').classList.toggle('oculto', !temNome && !logado);
+  $('notaLogin').textContent = temNome
+    ? 'Opcional. A busca também funciona só com o nome da conta.'
+    : 'Login da conta oficial.';
+  atualizarRodape();
+  posicionarEntrada();
+}
+$('buscar').addEventListener('click', buscar);
+$('conta').addEventListener('input', atualizarEntrada);
+$('conta').addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
+atualizarEntrada();
+$('navegador').addEventListener('click', () => window.app.abrirBuscaNavegador(normalizarConta($('conta').value) || $('conta').value.trim(), $('liga').value));
+['filtroNome','filtroTempo','filtroAba','ordenar'].forEach(id => $(id).addEventListener('input', desenharLista));
+(async () => {
+  carregando(true);
+  try {
+    const ligas = await window.app.listarLigas();
+    if (ligas && ligas.ok) $('liga').innerHTML = ligas.ligas.map(l => '<option value="' + escapar(l.id) + '">' + escapar(l.text) + '</option>').join('');
+    const salvo = await window.app.lerConfig();
+    if (salvo) {
+      const bruto = salvo.ignorados || [];
+      cfg.ignorados = normalizarMantidos(bruto); cfg.baixados = salvo.baixados || {}; cfg.historico = salvo.historico || {}; cfg.retirados = normalizarRetirados(salvo.retirados);
+      if (bruto.some(x => typeof x === 'string')) window.app.salvarConfig({ liga: $('liga').value, ignorados: cfg.ignorados, baixados: cfg.baixados, historico: cfg.historico, retirados: cfg.retirados });
+      if (salvo.liga) $('liga').value = salvo.liga;
+    }
+    atualizarRodape();
+    const sessao = await window.app.contaDaSessao();
+    if (sessao && sessao.ok && sessao.conta) {
+      logado = true;
+      $('conta').value = sessao.conta;
+      atualizarEntrada();
+      await buscar();
+    }
+  } catch (e) {}
+  finally { carregando(false); }
+})();
+$('liga').addEventListener('change', () => { salvarCfg(); atualizarRodape(); });
+$('entrar').addEventListener('click', async () => {
+  $('status').className = '';
+  $('status').textContent = '';
+  carregando(true);
+  try { await window.app.entrarComConta(); }
+  finally { carregando(false); }
+  $('status').textContent = 'Entre na página oficial e volte aqui.';
+});
+window.app.aoVerParados(() => {
+  trocarVista('anuncios');
+  $('filtroNome').value = '';
+  $('filtroAba').value = '';
+  $('filtroTempo').value = '3';
+  $('ordenar').value = 'dias';
+  desenharLista();
+});
+window.app.aoDetectarConta(conta => {
+  logado = true;
+  $('conta').value = normalizarConta(conta) || conta;
+  atualizarEntrada();
+  $('status').className = '';
+  $('status').textContent = '';
+  buscar();
+});
+$('sair').addEventListener('click', async () => {
+  sessaoBusca++;
+  await window.app.sairDaConta();
+  pararEspera();
+  logado = false;
+  cfg = { ignorados:[], baixados:{}, historico:{}, retirados:[] }; itens = []; focado = null; buscaFeita = false; horaBusca = 0; $('navVendidos').textContent = '';
+  $('conta').value = ''; $('resumo').innerHTML = ''; $('retirados').innerHTML = '';
+  $('vendidos').innerHTML = '<div class="vazio">Depois da segunda consulta, aqui aparece o que saiu da lista desde a última vez.</div>';
+  mostrarFiltros(false);
+  fecharCard();
+  trocarVista('anuncios');
+  $('lista').innerHTML = '';
+  $('status').className = '';
+  $('status').textContent = 'Saiu. Entre com a conta oficial ou digite o nome da conta no jogo.';
+  atualizarEntrada();
+});
+trocarVista('anuncios');
+$('versaoNova').addEventListener('click', () => window.app.abrirRelease());
+(async () => {
+  const v = await window.app.verificarVersao();
+  $('rodVersao').textContent = 'Versão ' + v.atual;
+  if (!v.nova) return;
+  $('versaoNovaTitulo').textContent = 'Versão ' + v.nova + ' disponível';
+  $('versaoNova').hidden = false;
+})();
+</script>
+</body>
+</html>

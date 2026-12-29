@@ -1,0 +1,31 @@
+name: Release
+
+# Publica o .exe quando uma tag de versão é enviada, por exemplo v1.3.0.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Conferir se a tag bate com o package.json
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run build
+      - name: Publicar release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "dist/Anuncios Parados POE2.exe" Anuncios-Parados-POE2.exe
+          gh release create "$GITHUB_REF_NAME" Anuncios-Parados-POE2.exe LEIA-ME.txt --title "Anúncios Parados POE2 $GITHUB_REF_NAME" --generate-notes

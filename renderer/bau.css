@@ -1,0 +1,16 @@
+.grade-bau {
+  position:relative; width:100%; aspect-ratio:1; background-color:#08060b; border:1px solid #6a4a30;
+  background-image:linear-gradient(to right, #2d2233 1px, transparent 1px), linear-gradient(to bottom, #2d2233 1px, transparent 1px);
+  background-size:calc(100% / var(--lado)) calc(100% / var(--lado));
+}
+.grade-bau .outro { position:absolute; background:rgba(170,140,180,.18); border:1px solid rgba(190,160,200,.36); }
+.grade-bau .alvo {
+  position:absolute; display:flex; align-items:center; justify-content:center;
+  background:rgba(255,140,80,.3); border:2px solid #ff9d66;
+}
+.grade-bau .alvo img { max-width:100%; max-height:100%; object-fit:contain; }
+.aba-bau {
+  display:inline-block; max-width:100%; padding:5px 14px; background:linear-gradient(#4b3215, #21160e);
+  border:1px solid #b9803f; border-bottom:0; border-radius:6px 6px 0 0; color:#ffdf9f; font-weight:700; font-size:17px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom;
+}
