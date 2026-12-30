@@ -7,19 +7,19 @@ ANÚNCIOS PARADOS POE2 — como usar
    "Mais informações" e depois em "Executar assim mesmo".
    Isso acontece porque o app não tem assinatura digital paga.
 
-3. No centro da janela há dois caminhos:
+3. No centro da janela:
    - "Entrar com minha conta" abre a página OFICIAL do Path of Exile,
      onde dá pra entrar pela Steam ou com e-mail e senha. A senha é
      digitada só lá: este app nunca vê, pede ou guarda senha nenhuma.
      Depois do login, o app lê só o nome da conta (formato Nome#1234),
      preenche sozinho e já busca. O site mostra "Logged in as"
      antes do nome; o app usa só o Nome#1234.
-   - Ou, sem login, digite o nome da conta no jogo no campo
-     "Nome da conta no jogo" (formato Nome#1234) e clique em
-     "Ver meus anúncios".
+   - O nome da conta continua aparecendo no campo, mas o trade
+     agora pede o login oficial para listar os seus anúncios.
+     Sem esse login, a consulta volta com erro.
    O campo começa vazio: não há conta padrão. Se o login oficial
    ainda estiver ativo, o app reconhece a conta ao abrir e esconde
-   o botão de entrar. Depois do login ou da busca, o nome fica
+   o botão de entrar. Depois do login, o nome fica
    salvo só para o histórico desta conta.
    Para usar outra conta, clique em "Sair": isso apaga o nome salvo
    e a sessão de login guardada no app.

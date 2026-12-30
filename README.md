@@ -14,7 +14,7 @@ O app avisa ao abrir quando existe uma versão nova e se atualiza com um clique.
 
 ## Sua conta
 
-O login acontece na página oficial do Path of Exile, e o app não vê nem guarda a senha. Também dá para usar sem login, digitando o nome da conta no formato `Nome#1234`.
+O login acontece na página oficial do Path of Exile, e o app não vê nem guarda a senha. O trade pede esse login para listar os anúncios da conta.
 
 ## Rodar pelo código
 
@@ -27,7 +27,7 @@ npm start
 
 ## Lançar uma versão
 
-`npm version 1.3.1` muda a versão, faz o commit e cria a tag. Depois, `git push --follow-tags` envia tudo, e o GitHub Actions gera o `.exe` e publica o release.
+Atualize a `version` no `package.json`, faça o commit e envie. Depois, `npm run publicar` gera o `.exe` neste computador e sobe o arquivo no release do GitHub. O GitHub Actions não faz mais o build.
 
 ## Avisos
 

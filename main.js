@@ -65,8 +65,41 @@ function linhasMod(lista) {
   return (lista || []).map(m => textoJogo(typeof m === 'string' ? m : (m && (m.description || m.name)))).filter(Boolean);
 }
 
-// Uma consulta HTTP simples, só leitura. Retorna {status, json} ou lança erro.
-function requestJson(url, options = {}) {
+// O trade passou a recusar busca pelo nome da conta sem login
+// ("Query is too complex... Logging in will increase this limit").
+// Com a sessão oficial guardada no app, a mesma consulta responde.
+const PARTICAO_LOGIN = 'persist:poe-login';
+async function sessaoTrade() {
+  try {
+    const ses = session.fromPartition(PARTICAO_LOGIN);
+    const cookies = await ses.cookies.get({ domain: 'pathofexile.com' });
+    return cookies.some(c => c.name === 'POESESSID') ? ses : null;
+  } catch (e) { return null; }
+}
+function cabecalhosObjeto(headers) {
+  const o = {};
+  if (headers && typeof headers.forEach === 'function') headers.forEach((v, k) => { o[k] = v; });
+  else if (headers) Object.keys(headers).forEach(k => { o[k] = headers[k]; });
+  return o;
+}
+
+// Consulta HTTP só leitura. No site do trade, usa a sessão oficial quando ela existe.
+// Retorna {status, json} ou lança erro.
+async function requestJson(url, options = {}) {
+  const ses = /^https:\/\/www\.pathofexile\.com\//.test(url) ? await sessaoTrade() : null;
+  if (ses) {
+    const headers = { Accept: 'application/json', Referer: 'https://www.pathofexile.com/' };
+    if (options.body) headers['Content-Type'] = 'application/json';
+    const res = await ses.fetch(url, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body ? JSON.stringify(options.body) : undefined
+    });
+    const data = await res.text();
+    let json = null;
+    try { json = JSON.parse(data); } catch (e) { /* página HTML = bloqueio */ }
+    return { status: res.status, json, headers: cabecalhosObjeto(res.headers) };
+  }
   return new Promise((resolve, reject) => {
     const req = net.request({ method: options.method || 'GET', url });
     req.setHeader('User-Agent', UA);
@@ -110,7 +143,21 @@ function segundosRetry(headers) {
   return 0;
 }
 
-function falhaTrade(res) {
+function consultaComplexa(res) {
+  const msg = res && res.json && res.json.error && res.json.error.message;
+  return res && res.status === 400 && /too complex|Logging in will increase/i.test(String(msg || ''));
+}
+async function falhaTrade(res) {
+  if (consultaComplexa(res)) {
+    const logado = !!(await sessaoTrade());
+    return {
+      ok: false,
+      esperar: 0,
+      error: logado
+        ? 'O trade recusou a consulta. Saia da conta, entre de novo e tente outra vez.'
+        : 'O trade agora pede o login da conta oficial para ver seus anúncios. Clique em “Entrar com minha conta”.'
+    };
+  }
   return { ok: false, error: erroAmigavel(res.status), esperar: res.status === 429 ? segundosRetry(res.headers) : 0 };
 }
 
@@ -124,7 +171,7 @@ ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
       'https://www.pathofexile.com/api/trade2/search/' + encodeURIComponent(liga),
       { method: 'POST', body: { query: { status: { option: 'securable' }, filters: { trade_filters: { filters: { account: { input: conta } } } } }, sort: { indexed: 'asc' } } }
     );
-    if (busca.status !== 200 || !busca.json) return falhaTrade(busca);
+    if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
     const ids = busca.json.result || [];
     const total = busca.json.total != null ? busca.json.total : ids.length;
     const itens = [];
@@ -137,7 +184,7 @@ ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
         try {
           const r = await requestJson('https://www.pathofexile.com/api/trade2/fetch/' + lote + '?query=' + encodeURIComponent(busca.json.id));
           if (r.status === 200 && r.json) det = r.json;
-          else if (r.status === 429) return falhaTrade(r);
+          else if (r.status === 429 || consultaComplexa(r)) return await falhaTrade(r);
           else ultimoErro = erroAmigavel(r.status);
         } catch (e) { ultimoErro = 'Falha de conexão com o site do trade. Confira a internet e tente de novo.'; await sleep(1500); }
       }
@@ -184,7 +231,6 @@ ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
 // A senha é digitada só na página oficial (que oferece login via Steam).
 // O app nunca vê, pede, guarda ou envia senha. Depois do login, o app só
 // lê o nome da conta exibido na página oficial já logada (Nome#1234).
-const PARTICAO_LOGIN = 'persist:poe-login';
 let janelaLogin = null;
 
 // Script rodado na página oficial logada: procura o nome da conta no texto
@@ -372,7 +418,7 @@ ipcMain.handle('comparar-mercado', async (event, item, liga, conta) => {
     if (unico && item.nome && item.nome !== item.base) query.name = item.nome;
     const busca = await requestJson('https://www.pathofexile.com/api/trade2/search/' + encodeURIComponent(liga),
       { method: 'POST', body: { query, sort: { indexed: 'asc' } } });
-    if (busca.status !== 200 || !busca.json) return falhaTrade(busca);
+    if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
     const todosIds = busca.json.result || [];
     if (!todosIds.length) return { ok: false, error: 'Nenhum anúncio parecido no mercado agora.' };
     // Amostra espalhada pela lista, para a mediana não sair só dos mais baratos.
@@ -392,7 +438,7 @@ ipcMain.handle('comparar-mercado', async (event, item, liga, conta) => {
         try {
           const r = await requestJson('https://www.pathofexile.com/api/trade2/fetch/' + lote + '?query=' + encodeURIComponent(busca.json.id));
           if (r.status === 200 && r.json) det = r.json;
-          else if (r.status === 429) return falhaTrade(r);
+          else if (r.status === 429 || consultaComplexa(r)) return await falhaTrade(r);
         } catch (e) { await sleep(2000); }
       }
       if (!det) return { ok: false, error: 'Falha de conexão ao comparar. Tente de novo.' };

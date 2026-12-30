@@ -39,7 +39,7 @@
           <button id="entrar" class="principal">Entrar com minha conta</button>
           <p class="nota" id="notaLogin">Login da conta oficial.</p>
         </div>
-        <div class="ou" id="divisorOu"><span>ou sem login</span></div>
+        <div class="ou" id="divisorOu"><span>depois do login</span></div>
         <div id="blocoNome">
           <label for="conta">Nome da conta no jogo</label>
           <input id="conta" placeholder="Nome#1234" autocomplete="off">
@@ -678,8 +678,8 @@ function atualizarEntrada() {
   $('buscar').classList.toggle('principal', temNome || logado);
   $('sair').classList.toggle('oculto', !temNome && !logado);
   $('notaLogin').textContent = temNome
-    ? 'Opcional. A busca também funciona só com o nome da conta.'
-    : 'Login da conta oficial.';
+    ? 'Com o login oficial, o trade libera a busca dos seus anúncios.'
+    : 'O trade pede o login da conta oficial para ver seus anúncios.';
   atualizarRodape();
   posicionarEntrada();
 }
