@@ -12,7 +12,10 @@ const envio = path.join(raiz, 'dist', 'Anuncios-Parados-POE2.exe');
 const leia = path.join(raiz, 'LEIA-ME.txt');
 
 function rodar(cmd, args) {
-  execFileSync(cmd, args, { cwd: raiz, stdio: 'inherit', shell: process.platform === 'win32' });
+  // No Windows o npm é um .cmd e precisa do shell. O gh recebe os argumentos
+  // direto, senão um título com espaço se parte no meio.
+  const peloShell = cmd === 'npm' && process.platform === 'win32';
+  execFileSync(peloShell ? 'npm.cmd' : cmd, args, { cwd: raiz, stdio: 'inherit', shell: peloShell });
 }
 
 rodar('npm', ['run', 'build']);
