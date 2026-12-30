@@ -1,12 +1,12 @@
 {
   "name": "anuncios-parados-poe2",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "private": true,
   "description": "Mostra os anúncios parados no trade do Path of Exile 2 e avisa quando vale baixar o preço ou tirar. Só avisa: não muda preço nem mexe em arquivo nenhum.",
   "author": "nilmar-ramos",
   "repository": {
     "type": "git",
-    "url": "https://github.com/nilmar-ramos/anuncios-parados-poe2.git"
+    "url": "https://github.com/nilmar-ramos/encalhe-poe2.git"
   },
   "main": "main.js",
   "scripts": {
@@ -20,7 +20,7 @@
   },
   "build": {
     "appId": "com.anunciosparados.poe2",
-    "productName": "Anuncios Parados POE2",
+    "productName": "Encalhe",
     "files": [
       "main.js",
       "preload.js",
@@ -37,7 +37,7 @@
       "target": "portable"
     },
     "portable": {
-      "artifactName": "Anuncios Parados POE2.exe",
+      "artifactName": "Encalhe.exe",
       "unpackDirName": true
     }
   }

@@ -4,6 +4,10 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
+// O nome visível mudou para Encalhe. A pasta dos dados continua a mesma,
+// para o login e as marcações já salvos seguirem no lugar.
+app.setPath('userData', path.join(app.getPath('appData'), 'anuncios-parados-poe2'));
+
 // Conta usada nesta sessão (só o nome, formato Nome#1234 — nunca senha).
 function arquivoConfig() { return path.join(app.getPath('userData'), 'config.json'); }
 function lerConfig() {
@@ -27,7 +31,7 @@ let janelaPrincipal = null;
 function createWindow() {
   const win = new BrowserWindow({
     width: 1180, height: 860, minWidth: 960, minHeight: 700,
-    title: 'Anúncios Parados POE2',
+    title: 'Encalhe',
     icon: path.join(__dirname, 'assets', 'icone.ico'),
     autoHideMenuBar: true, backgroundColor: '#0c0910',
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#120d17', symbolColor: '#f6f0f3', height: 45 },
@@ -502,7 +506,7 @@ ipcMain.handle('avisar-parados', (event, dados) => {
   const w = new BrowserWindow({
     width: largura, height: 400, show: false, frame: false, transparent: true, resizable: false,
     movable: false, minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true,
-    hasShadow: false, title: 'Aviso — Anúncios Parados',
+    hasShadow: false, title: 'Aviso — Encalhe',
     webPreferences: { preload: path.join(__dirname, 'preload-aviso.js'), contextIsolation: true, nodeIntegration: false }
   });
   janelaAviso = w;
@@ -599,7 +603,7 @@ ipcMain.handle('abrir-busca-navegador', async (event, conta, liga) => {
 });
 
 // ---- Versão nova: compara com o último release publicado no GitHub ----
-const REPO = 'nilmar-ramos/anuncios-parados-poe2';
+const REPO = 'nilmar-ramos/encalhe-poe2';
 let releaseNova = null;
 function versaoMaior(a, b) {
   const x = a.split('.').map(Number), y = b.split('.').map(Number);
@@ -612,7 +616,7 @@ ipcMain.handle('verificar-versao', async () => {
     const r = await requestJson('https://api.github.com/repos/' + REPO + '/releases/latest');
     const m = r.status === 200 && r.json && String(r.json.tag_name || '').match(/^v?(\d+\.\d+\.\d+)$/);
     if (m && versaoMaior(m[1], atual)) {
-      releaseNova = (r.json.assets || []).find(a => a && a.name === 'Anuncios-Parados-POE2.exe') || null;
+      releaseNova = (r.json.assets || []).find(a => a && (a.name === 'Encalhe.exe' || a.name === 'Anuncios-Parados-POE2.exe')) || null;
       return { atual, nova: m[1] };
     }
   } catch (e) { /* sem internet: segue sem avisar */ }
@@ -669,7 +673,7 @@ ipcMain.handle('atualizar-app', async event => {
   const a = releaseNova;
   if (atualizando) return { ok: false };
   if (!exe || !a || !(a.size > 0) || !/^sha256:[0-9a-f]{64}$/.test(a.digest || '') ||
-    !String(a.browser_download_url).startsWith('https://github.com/' + REPO + '/releases/download/')) return { ok: false };
+    !/^https:\/\/github\.com\/nilmar-ramos\/(encalhe-poe2|anuncios-parados-poe2)\/releases\/download\//.test(String(a.browser_download_url))) return { ok: false };
   atualizando = true;
   const novo = exe + '.novo';
   let ultimo = -1;

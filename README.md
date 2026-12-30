@@ -1,4 +1,4 @@
-# Anúncios Parados POE2
+# Encalhe
 
 App para Windows que mostra há quanto tempo seus itens de compra imediata estão anunciados no trade do Path of Exile 2 e avisa quais vale baixar de preço ou tirar.
 
@@ -6,7 +6,7 @@ O app só lê e avisa. Quem muda o preço é você, no jogo.
 
 ## Baixar
 
-1. Abra o [último release](https://github.com/nilmar-ramos/anuncios-parados-poe2/releases/latest) e baixe `Anuncios-Parados-POE2.exe`.
+1. Abra o [último release](https://github.com/nilmar-ramos/encalhe-poe2/releases/latest) e baixe `Encalhe.exe`.
 2. Abra o arquivo. Não precisa instalar.
 3. Se o Windows mostrar o aviso do SmartScreen, clique em "Mais informações" e em "Executar assim mesmo". O app não tem assinatura digital paga.
 

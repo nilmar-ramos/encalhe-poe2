@@ -23,7 +23,7 @@ exports.default = async function (ctx) {
     info.setFileVersion(a, b, c, 0, lang.lang);
     info.setProductVersion(a, b, c, 0, lang.lang);
     info.setStringValues(lang, {
-      FileDescription: 'Anúncios Parados POE2',
+      FileDescription: 'Encalhe',
       ProductName: nome,
       InternalName: nome,
       OriginalFilename: nome + '.exe',

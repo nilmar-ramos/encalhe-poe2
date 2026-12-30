@@ -1,6 +1,6 @@
-ANÚNCIOS PARADOS POE2 — como usar
+ENCALHE — como usar
 
-1. Coloque o arquivo "Anuncios Parados POE2.exe" onde preferir.
+1. Coloque o arquivo "Encalhe.exe" onde preferir.
 2. Abra esse arquivo. Não precisa instalar nada. A abertura
    pode levar alguns segundos.
    Se o Windows mostrar um aviso azul (SmartScreen), clique em
