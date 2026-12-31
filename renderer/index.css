@@ -143,6 +143,24 @@ tr.mantido td { background:#1b1d2d; }
 #vendidos td.item .bloco { max-width:min(460px, 40vw); }
 #vendidos td.item .dica, #vendidos td.item .aba { max-width:100%; }
 #vendidos th:not(:first-child) { width:130px; }
+.craft-corpo { padding:18px 18px 8px; max-width:68ch; }
+.craft-corpo p { margin:0 0 10px; }
+.craft-passo { font-size:18px; }
+.craft-passo b, .craft-nota { color:var(--fraco); }
+.craft-passo b { color:var(--ouro-claro); }
+.craft-resultado { margin-top:8px; padding:14px; background:var(--painel-2); border:1px solid var(--borda); border-radius:12px; }
+.craft-resultado strong { display:block; color:var(--ouro-claro); font-size:18px; }
+.craft-resultado p { margin:6px 0 0; }
+.craft-resultado button { width:auto; margin-top:12px; }
+.craft-acoes { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
+.craft-acoes button { width:auto; }
+#vistaCraft { overflow:auto; }
+.craft-atalhos { margin:14px 0 8px; padding-top:12px; border-top:1px solid var(--linha); }
+.craft-atalhos-titulo { margin:0 0 6px; font:700 16px/1.2 var(--titulo); color:var(--ouro-claro); }
+.craft-atalho { display:flex; align-items:center; gap:10px; margin:0 0 8px; }
+.craft-atalho span { flex:1; min-width:0; }
+.craft-atalho button { width:auto; min-width:10.5rem; }
+#atalhoEstado { margin-top:4px; }
 .faixa { flex:none; margin:0; padding:8px 14px; border-top:1px solid var(--borda); background:linear-gradient(90deg, #3a1d1b, #211726 70%); font-size:15px; line-height:1.4; }
 .faixa b { color:var(--ouro); }
 .sem-imagem { display:inline-block; width:64px; height:52px; margin-right:12px; vertical-align:middle; background:var(--campo); border:1px solid var(--linha); border-radius:9px; }

@@ -7,8 +7,9 @@ const path = require('path');
 const raiz = path.join(__dirname, '..');
 const versao = require('../package.json').version;
 const tag = 'v' + versao;
-const origem = path.join(raiz, 'dist', 'Encalhe.exe');
-// O nome antigo vai junto para quem ainda está na versão anterior conseguir atualizar.
+const origem = path.join(raiz, 'dist', 'Workbench.exe');
+// Os nomes antigos vão junto para quem ainda está numa versão anterior conseguir atualizar.
+const envioEncalhe = path.join(raiz, 'dist', 'Encalhe.exe');
 const envioAntigo = path.join(raiz, 'dist', 'Anuncios-Parados-POE2.exe');
 const leia = path.join(raiz, 'LEIA-ME.txt');
 
@@ -20,9 +21,11 @@ function rodar(cmd, args) {
 }
 
 rodar('npm', ['run', 'build']);
-if (!fs.existsSync(origem)) throw new Error('O build não gerou dist\\Encalhe.exe');
+if (!fs.existsSync(origem)) throw new Error('O build não gerou dist\\Workbench.exe');
+fs.copyFileSync(origem, envioEncalhe);
 fs.copyFileSync(origem, envioAntigo);
 fs.copyFileSync(leia, path.join(raiz, 'dist', 'LEIA-ME.txt'));
-rodar('gh', ['release', 'create', tag, origem, envioAntigo, leia, '--title', 'Encalhe ' + tag, '--generate-notes']);
+rodar('gh', ['release', 'create', tag, origem, envioEncalhe, envioAntigo, leia, '--title', 'Workbench ' + tag, '--generate-notes']);
+fs.unlinkSync(envioEncalhe);
 fs.unlinkSync(envioAntigo);
 console.log('Release ' + tag + ' publicado.');

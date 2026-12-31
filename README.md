@@ -1,12 +1,12 @@
-# Encalhe
+# Workbench
 
-App para Windows que mostra há quanto tempo seus itens de compra imediata estão anunciados no trade do Path of Exile 2 e avisa quais vale baixar de preço ou tirar.
+App para Windows que mostra há quanto tempo seus itens de compra imediata estão anunciados no trade do Path of Exile 2 e avisa quais vale baixar de preço ou tirar. Fechar a janela deixa o app na bandeja. Em Craft, Ctrl+Shift+O lê a peça sob o mouse e abre a página dela no poe2db. Ctrl+Shift+E seleciona as opções na tela, lê o print e marca a melhor. Em Craft dá para trocar esses atalhos quando outro programa já usa a combinação.
 
 O app só lê e avisa. Quem muda o preço é você, no jogo.
 
 ## Baixar
 
-1. Abra o [último release](https://github.com/nilmar-ramos/encalhe-poe2/releases/latest) e baixe `Encalhe.exe`.
+1. Abra o [último release](https://github.com/nilmar-ramos/encalhe-poe2/releases/latest) e baixe `Workbench.exe`.
 2. Abra o arquivo. Não precisa instalar.
 3. Se o Windows mostrar o aviso do SmartScreen, clique em "Mais informações" e em "Executar assim mesmo". O app não tem assinatura digital paga.
 

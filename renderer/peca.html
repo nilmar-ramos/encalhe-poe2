@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Peça</title>
+<style>
+  html, body { margin:0; background:transparent; color:#f6f0f3; font:15px/1.4 "Segoe UI", sans-serif; }
+  #cartao { margin:8px; padding:12px 14px; background:#17111e; border:1px solid #b9803f; border-radius:12px; box-shadow:0 10px 28px rgba(0,0,0,.45); }
+  strong { display:block; color:#ffdf9f; font-size:16px; }
+  p { margin:4px 0 0; color:#ddd0da; }
+  .acoes { display:flex; gap:8px; margin-top:10px; }
+  button { padding:6px 10px; border:1px solid #6a4a30; border-radius:8px; background:#1f1727; color:#f6f0f3; cursor:pointer; }
+  button.principal { background:#a5370f; border-color:#e0733f; color:#fff; font-weight:700; }
+</style>
+</head>
+<body>
+  <div id="cartao">
+    <strong id="titulo">Peça</strong>
+    <p id="texto"></p>
+    <div class="acoes">
+      <button type="button" class="principal" id="abrir" hidden>Abrir no poe2db</button>
+      <button type="button" id="fechar">Fechar</button>
+    </div>
+  </div>
+  <script>
+    const titulo = document.getElementById('titulo');
+    const texto = document.getElementById('texto');
+    const abrir = document.getElementById('abrir');
+    window.peca.dados().then(d => {
+      titulo.textContent = (d && d.titulo) || 'Peça';
+      texto.textContent = (d && d.texto) || '';
+      abrir.hidden = !(d && d.url);
+      requestAnimationFrame(() => window.peca.pronto(document.getElementById('cartao').offsetHeight + 16));
+    });
+    abrir.addEventListener('click', () => window.peca.abrir());
+    fechar.addEventListener('click', () => window.peca.fechar());
+  </script>
+</body>
+</html>

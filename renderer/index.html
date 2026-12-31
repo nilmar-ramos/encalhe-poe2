@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Encalhe</title>
+<title>Workbench</title>
 <link rel="stylesheet" href="tema.css">
 <link rel="stylesheet" href="bau.css">
 <link rel="stylesheet" href="index.css">
@@ -11,11 +11,12 @@
 <aside class="lateral">
   <div class="marca">
     <img src="../assets/icone.png" alt="">
-    <div class="rotulo"><strong>Encalhe</strong><span>POE 2</span></div>
+    <div class="rotulo"><strong>Workbench</strong><span>POE 2</span></div>
   </div>
   <nav class="nav" aria-label="Seções">
     <button type="button" class="on" data-vista="anuncios" title="Anúncios"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-6.1 6.1a2 2 0 0 1-2.8 0l-7-7a2 2 0 0 1-.6-1.4Z"/><circle cx="8" cy="8" r="1.3"/></svg><span class="rotulo">Anúncios</span><span class="conta-nav" id="navAnuncios"></span></button>
     <button type="button" data-vista="vendidos" title="Vendeu / saiu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/></svg><span class="rotulo">Vendeu / saiu</span><span class="conta-nav" id="navVendidos"></span></button>
+    <button type="button" data-vista="craft" title="Craft"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5 19 9l-8.5 8.5H6v-4.5Z"/><path d="m12.5 6.5 4 4"/></svg><span class="rotulo">Craft</span></button>
   </nav>
   <div class="base">
     <button type="button" id="versaoNova" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4.5 20h15"/></svg><span class="rotulo"><strong id="versaoNovaTitulo"></strong><span id="versaoNovaAcao">Atualizar agora</span></span></button>
@@ -88,6 +89,32 @@
       <div id="vendidos"></div>
       <p class="faixa"><b>Saiu pode ser venda</b> ou você ter tirado do anúncio. A lista recomeça a cada dia.</p>
     </section>
+    <section class="vista oculto" id="vistaCraft">
+      <div class="craft-corpo">
+        <p class="craft-passo">No jogo, passe o mouse na peça e aperte <b id="atalhoPecaTexto">Ctrl+Shift+O</b>.</p>
+        <p>O Workbench lê a peça que o mouse está marcando e abre a página dela no poe2db.</p>
+        <p class="craft-passo">Para as opções do craft, aperte <b id="atalhoPrintTexto">Ctrl+Shift+E</b>, arraste sobre elas e solte.</p>
+        <p>O app lê aquele pedaço e marca a melhor opção. <b id="atalhoRepetirTexto">Ctrl+Shift+A</b> repete a última área.</p>
+        <div class="craft-atalhos">
+          <p class="craft-atalhos-titulo">Atalhos</p>
+          <p class="craft-nota">Se outro programa já usa a combinação, escolha outra. Clique no atalho e aperte a nova tecla junto com Ctrl, Alt ou Shift.</p>
+          <div class="craft-atalho"><span>Ler a peça sob o mouse</span><button type="button" id="atalhoPeca">Ctrl+Shift+O</button></div>
+          <div class="craft-atalho"><span>Selecionar a área do print</span><button type="button" id="atalhoPrint">Ctrl+Shift+E</button></div>
+          <div class="craft-atalho"><span>Repetir a última área</span><button type="button" id="atalhoRepetir">Ctrl+Shift+A</button></div>
+          <p id="atalhoEstado" class="craft-nota" hidden></p>
+        </div>
+        <p class="craft-nota">Fechar a janela deixa o Workbench na bandeja, com os atalhos ativos. Para encerrar, use Sair no ícone da bandeja.</p>
+        <div class="craft-acoes">
+          <button type="button" id="craftPrint">Selecionar área</button>
+          <button type="button" id="craftRepetir">Repetir última área</button>
+        </div>
+        <div id="craftResultado" class="craft-resultado" hidden>
+          <strong id="craftNome"></strong>
+          <p id="craftTexto"></p>
+          <button type="button" class="principal" id="craftAbrir" hidden>Abrir no poe2db</button>
+        </div>
+      </div>
+    </section>
 </main>
 <footer class="rodape">
   <span id="rodConta"></span>
@@ -149,8 +176,17 @@ function carregando(ligado) {
   document.body.setAttribute('aria-busy', cargas ? 'true' : 'false');
 }
 const comparacoes = {};
-const titulos = { anuncios:'Anúncios', vendidos:'Vendeu / saiu', conta:'Conta' };
-const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista hoje', conta:'Sua conta e a liga da consulta' };
+const titulos = { anuncios:'Anúncios', vendidos:'Vendeu / saiu', conta:'Conta', craft:'Craft' };
+const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista hoje', conta:'Sua conta e a liga da consulta', craft:'A peça sob o mouse e as opções do print' };
+let urlPeca = '';
+function mostrarPecaLida(dados) {
+  if (!dados) return;
+  $('craftResultado').hidden = false;
+  $('craftNome').textContent = dados.titulo || 'Peça';
+  $('craftTexto').textContent = dados.texto || '';
+  urlPeca = dados.url || '';
+  $('craftAbrir').hidden = !urlPeca;
+}
 let horaBusca = 0;
 function atualizarRodape() {
   const temNome = !!$('conta').value.trim();
@@ -291,15 +327,19 @@ function mostrarFiltros(ligado) {
 function posicionarEntrada() {
   const vista = document.body.dataset.vista;
   const noCentro = vista === 'conta' || (!buscaFeita && !itens.length && vista === 'anuncios');
+  const listaVisivel = vista === 'anuncios' || vista === 'vendidos' || vista === 'conta';
   document.body.classList.toggle('entrada-centro', noCentro);
   $('painelEntrada').classList.toggle('oculto', !noCentro);
-  $('atualizar').hidden = noCentro || !buscaFeita;
+  $('atualizar').hidden = noCentro || !buscaFeita || vista === 'craft';
   $('lista').classList.toggle('oculto', noCentro);
+  document.querySelector('.linha-status').classList.toggle('oculto', vista === 'craft' || !listaVisivel);
+  $('retirados').classList.toggle('oculto', vista === 'craft');
 }
 function trocarVista(nome) {
   document.querySelectorAll('button[data-vista]').forEach(b => b.classList.toggle('on', b.dataset.vista === nome));
   $('vistaAnuncios').classList.toggle('oculto', nome !== 'anuncios');
   $('vistaVendidos').classList.toggle('oculto', nome !== 'vendidos');
+  $('vistaCraft').classList.toggle('oculto', nome !== 'craft');
   $('tituloVista').textContent = titulos[nome] || 'Anúncios';
   $('subVista').textContent = subtitulos[nome] || '';
   document.body.dataset.vista = nome;
@@ -591,6 +631,84 @@ async function buscar() {
   } finally { buscando = false; $('buscar').disabled = $('atualizar').disabled = false; carregando(false); posicionarEntrada(); }
 }
 document.querySelectorAll('button[data-vista]').forEach(btn => btn.addEventListener('click', () => trocarVista(btn.dataset.vista)));
+$('craftAbrir').addEventListener('click', () => { if (urlPeca) window.app.abrirPeca(); });
+$('craftPrint').addEventListener('click', () => window.app.iniciarPrint());
+$('craftRepetir').addEventListener('click', () => window.app.repetirPrint());
+const botoesAtalho = { peca: $('atalhoPeca'), print: $('atalhoPrint'), repetir: $('atalhoRepetir') };
+let capturandoAtalho = '';
+const modsAtalho = { ctrl: false, alt: false, shift: false };
+function mostrarAtalhos(dados) {
+  if (!dados || !dados.textos) return;
+  $('atalhoPecaTexto').textContent = dados.textos.peca;
+  $('atalhoPrintTexto').textContent = dados.textos.print;
+  $('atalhoRepetirTexto').textContent = dados.textos.repetir;
+  Object.keys(botoesAtalho).forEach(chave => {
+    if (capturandoAtalho !== chave) botoesAtalho[chave].textContent = dados.textos[chave];
+  });
+  const ocupados = Object.keys(dados.ok || {}).filter(chave => dados.ok[chave] === false).map(chave => dados.textos[chave]);
+  $('atalhoEstado').hidden = !ocupados.length;
+  $('atalhoEstado').textContent = ocupados.length ? ocupados.join(', ') + ' já está em uso. Clique no atalho e escolha outra combinação.' : '';
+}
+async function encerrarCaptura() {
+  capturandoAtalho = '';
+  await window.app.retomarAtalhos();
+  mostrarAtalhos(await window.app.lerAtalhos());
+}
+Object.keys(botoesAtalho).forEach(chave => {
+  botoesAtalho[chave].addEventListener('click', async () => {
+    if (capturandoAtalho) await encerrarCaptura();
+    capturandoAtalho = chave;
+    botoesAtalho[chave].textContent = 'Aperte a combinação';
+    $('atalhoEstado').hidden = false;
+    $('atalhoEstado').textContent = 'Aperte a nova combinação. Esc cancela.';
+    await window.app.pausarAtalhos();
+    botoesAtalho[chave].focus();
+  });
+});
+document.addEventListener('keydown', async e => {
+  if (!capturandoAtalho) return;
+  e.preventDefault();
+  if (e.key === 'Escape') { await encerrarCaptura(); return; }
+  if (e.key === 'Control' || e.key === 'Meta') { modsAtalho.ctrl = true; return; }
+  if (e.key === 'Alt') { modsAtalho.alt = true; return; }
+  if (e.key === 'Shift') { modsAtalho.shift = true; return; }
+  const partes = [];
+  if (e.ctrlKey || e.metaKey || modsAtalho.ctrl) partes.push('CommandOrControl');
+  if (e.altKey || modsAtalho.alt) partes.push('Alt');
+  if (e.shiftKey || modsAtalho.shift) partes.push('Shift');
+  let tecla = '';
+  if (/^F([1-9]|1[0-2])$/.test(e.key)) tecla = e.key;
+  else if (e.code && /^Key[A-Z]$/.test(e.code)) tecla = e.code.slice(3);
+  else if (e.code && /^Digit[0-9]$/.test(e.code)) tecla = e.code.slice(5);
+  else if (e.key.length === 1 && /[a-z0-9]/i.test(e.key)) tecla = e.key.toUpperCase();
+  if (!partes.length || !tecla) {
+    $('atalhoEstado').textContent = 'Use Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
+    return;
+  }
+  const qual = capturandoAtalho;
+  capturandoAtalho = '';
+  const res = await window.app.definirAtalho(qual, partes.join('+') + '+' + tecla);
+  mostrarAtalhos(res);
+  if (!res || !res.ok) {
+    $('atalhoEstado').hidden = false;
+    $('atalhoEstado').textContent = res && res.motivo === 'ocupado'
+      ? (res.texto || 'Essa combinação') + ' já está em uso. Clique no atalho e escolha outra.'
+      : res && res.motivo === 'repetido'
+        ? 'Essa combinação já é outro atalho do Workbench. Escolha outra.'
+        : 'Essa combinação não serve. Use Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
+  } else {
+    $('atalhoEstado').hidden = false;
+    $('atalhoEstado').textContent = 'Atalho salvo.';
+  }
+});
+document.addEventListener('keyup', e => {
+  if (e.key === 'Control' || e.key === 'Meta') modsAtalho.ctrl = false;
+  if (e.key === 'Alt') modsAtalho.alt = false;
+  if (e.key === 'Shift') modsAtalho.shift = false;
+});
+if (window.app.aoAtalhos) window.app.aoAtalhos(mostrarAtalhos);
+if (window.app.lerAtalhos) window.app.lerAtalhos().then(mostrarAtalhos);
+if (window.app.aoLerPeca) window.app.aoLerPeca(mostrarPecaLida);
 ligarHover($('lista'));
 $('lista').addEventListener('scroll', () => { fecharMenu(); fecharCard(); }, { passive: true });
 async function executarAcao(btn) {

@@ -18,5 +18,15 @@ contextBridge.exposeInMainWorld('app', {
   atualizarApp: () => ipcRenderer.invoke('atualizar-app'),
   aoProgredirAtualizacao: callback => ipcRenderer.on('progresso-atualizacao', (event, p) => callback(p)),
   abrirRelease: () => ipcRenderer.invoke('abrir-release'),
-  aoDetectarConta: callback => ipcRenderer.on('conta-detectada', (event, conta) => callback(conta))
+  aoDetectarConta: callback => ipcRenderer.on('conta-detectada', (event, conta) => callback(conta)),
+  buscarPeca: () => ipcRenderer.invoke('buscar-peca'),
+  abrirPeca: () => ipcRenderer.invoke('abrir-peca'),
+  aoLerPeca: callback => ipcRenderer.on('peca-lida', (_event, dados) => callback(dados)),
+  iniciarPrint: () => ipcRenderer.invoke('iniciar-print'),
+  repetirPrint: () => ipcRenderer.invoke('repetir-print'),
+  lerAtalhos: () => ipcRenderer.invoke('ler-atalhos'),
+  definirAtalho: (qual, acelerador) => ipcRenderer.invoke('definir-atalho', qual, acelerador),
+  pausarAtalhos: () => ipcRenderer.invoke('pausar-atalhos'),
+  retomarAtalhos: () => ipcRenderer.invoke('retomar-atalhos'),
+  aoAtalhos: callback => ipcRenderer.on('atalhos-atualizados', (_event, dados) => callback(dados))
 });

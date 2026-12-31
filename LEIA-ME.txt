@@ -1,6 +1,6 @@
-ENCALHE — como usar
+WORKBENCH — como usar
 
-1. Coloque o arquivo "Encalhe.exe" onde preferir.
+1. Coloque o arquivo "Workbench.exe" onde preferir.
 2. Abra esse arquivo. Não precisa instalar nada. A abertura
    pode levar alguns segundos.
    Se o Windows mostrar um aviso azul (SmartScreen), clique em
@@ -25,7 +25,19 @@ ENCALHE — como usar
    e a sessão de login guardada no app.
 4. Confira a liga e clique em "Ver meus anúncios".
 
-A janela tem uma barra à esquerda com Anúncios e Vendeu / saiu.
+A janela tem uma barra à esquerda com Anúncios, Vendeu / saiu e Craft.
+Fechar a janela deixa o Workbench na bandeja do Windows. Os atalhos
+continuam ativos. Para encerrar o app, clique com o botão direito no
+ícone da bandeja e escolha Sair.
+Em Craft, passe o mouse na peça dentro do jogo e aperte Ctrl+Shift+O.
+O app lê essa peça e abre a página dela no poe2db. O jogo precisa
+estar na frente.
+Para as opções do craft, aperte Ctrl+Shift+E, arraste um retângulo
+sobre as opções e solte. O app lê aquele pedaço e marca a melhor.
+Ctrl+Shift+A repete a última área. Esc cancela a seleção.
+Se outro programa já usa um desses atalhos, abra Craft, clique no
+atalho e aperte outra combinação com Ctrl, Alt ou Shift.
+O jogo precisa estar em janela ou janela sem bordas para o print.
 Embaixo dela, o cartão com o nome da conta abre a tela para trocar
 de conta ou de liga, e "Recolher" deixa a barra só com os ícones.
 No início, o login, o nome da conta e a liga ficam no centro.
