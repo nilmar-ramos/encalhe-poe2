@@ -25,7 +25,7 @@ WORKBENCH — como usar
    e a sessão de login guardada no app.
 4. Confira a liga e clique em "Ver meus anúncios".
 
-A janela tem uma barra à esquerda com Anúncios, Vendeu / saiu, Craft, Preço, Economia, Filtro e Configurações.
+A janela tem uma barra à esquerda com Anúncios, Vendeu / saiu, Craft, Preço, Economia, Filtro e Comandos.
 Fechar a janela deixa o Workbench na bandeja do Windows. Os atalhos
 continuam ativos. Para encerrar o app, clique com o botão direito no
 ícone da bandeja e escolha Sair.
@@ -40,7 +40,8 @@ atalho e aperte outra tecla de F1 a F12, ou uma combinação com Ctrl, Alt ou Sh
 Em Preço, passe o mouse no item dentro do jogo e aperte F8.
 Moedas, essências, runas, fragmentos e gemas brutas mostram o preço
 de troca. Equipamentos buscam os anúncios de compra imediata no trade.
-Marque quais modificadores entram na busca e o valor mínimo de cada um.
+Os preços aparecem em Exalted. Marque quais modificadores entram
+na busca e ajuste o mínimo com − e + ao lado da caixa.
 O botão abre a mesma busca no site oficial. Se F8 já estiver em uso,
 abra Preço e escolha outro atalho.
 Em Economia, Sinais lê os últimos 7 dias e separa queda com
@@ -56,7 +57,7 @@ ajustam por raridade e base, e waystones por tier.
 "Salvar no jogo" grava Workbench - nome.filter. O filtro original
 não muda. Na primeira vez, abra a lista de filtros no jogo para
 o arquivo novo aparecer.
-Em Configurações, cada comando do jogo pode ter uma tecla.
+Em Comandos, cada comando do jogo pode ter uma tecla.
 A tecla só vale com o Path of Exile 2 na frente. @last é quem
 te mandou a última mensagem: o jogo coloca o nome.
 Embaixo dela, o cartão com o nome da conta abre a tela para trocar

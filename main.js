@@ -985,14 +985,28 @@ async function precoDeTroca(item, texto, liga) {
   }
   return { ok: false, aviso: 'Este item não apareceu no preço de troca do poe.ninja.' };
 }
-function textoAnuncio(x, rates) {
+function textoAnuncio(x) {
   const preco = x && x.listing && x.listing.price;
   if (!preco) return 'sem preço';
   const n = Number(preco.amount);
   const valor = Number.isFinite(n) ? n.toLocaleString('pt-BR') : String(preco.amount || '');
   return valor + ' ' + moedaPt(preco.currency);
 }
-async function consultarAnuncios(liga, consulta) {
+function textoExalted(valor) {
+  if (!(valor > 0)) return '';
+  const n = valor >= 100 ? Math.round(valor) : Math.round(valor * 10) / 10;
+  return n.toLocaleString('pt-BR') + ' Exalted';
+}
+function quandoAnuncio(iso) {
+  const t = Date.parse(iso || '');
+  if (!t) return '';
+  const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (min < 60) return min <= 1 ? 'agora' : min + ' min';
+  const h = Math.round(min / 60);
+  if (h < 48) return h + ' h';
+  return Math.round(h / 24) + ' d';
+}
+async function consultarAnuncios(liga, consulta, emDivine) {
   const host = consulta.host;
   const busca = await requestJson(host + '/api/trade2/search/' + encodeURIComponent(liga), { method: 'POST', body: consulta.body });
   if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
@@ -1002,11 +1016,26 @@ async function consultarAnuncios(liga, consulta) {
   await sleep(1200);
   const det = await requestJson(host + '/api/trade2/fetch/' + ids.join(',') + '?query=' + encodeURIComponent(busca.json.id));
   if (det.status !== 200 || !det.json) return await falhaTrade(det);
-  const anuncios = (det.json.result || []).filter(x => x && x.item && x.listing).map(x => ({
-    nome: x.item.name || x.item.typeLine || 'Anúncio',
-    preco: textoAnuncio(x),
-    vendedor: x.listing.account && x.listing.account.name ? x.listing.account.name : ''
-  }));
+  const anuncios = (det.json.result || []).filter(x => x && x.item && x.listing).map(x => {
+    const preco = x.listing.price || {};
+    const emEx = emDivine ? paraExalted(Number(preco.amount), preco.currency, emDivine) : null;
+    const mods = []
+      .concat(x.item.implicitMods || [], x.item.explicitMods || [], x.item.fracturedMods || [], x.item.craftedMods || [])
+      .map(m => String(m || '').replace(/\[[^\]|]*\|([^\]]+)\]/g, '$1').replace(/\[([^\]]+)\]/g, '$1'))
+      .filter(Boolean)
+      .slice(0, 8);
+    return {
+      nome: x.item.name || x.item.typeLine || 'Anúncio',
+      base: x.item.typeLine || '',
+      nivel: x.item.ilvl || null,
+      preco: emEx != null ? textoExalted(emEx) : textoAnuncio(x),
+      precoOriginal: textoAnuncio(x),
+      exalted: emEx,
+      quando: quandoAnuncio(x.listing.indexed),
+      mods
+    };
+  });
+  if (anuncios.some(a => a.exalted != null)) anuncios.sort((a, b) => (a.exalted == null ? 1e15 : a.exalted) - (b.exalted == null ? 1e15 : b.exalted));
   return { ok: true, total, anuncios, id: busca.json.id };
 }
 async function planoDoItem(item, texto) {
@@ -1029,7 +1058,9 @@ function escolhaPadrao(plano) {
   return {
     mods: plano.mods,
     quantos: Math.max(1, ligados.length || 1),
-    semCorrompido: !plano.corrompido
+    semCorrompido: !plano.corrompido,
+    mesmaBase: true,
+    nivelMin: null
   };
 }
 function aplicarEscolha(plano, escolha) {
@@ -1042,15 +1073,34 @@ function aplicarEscolha(plano, escolha) {
       minimo: e.minimo != null && e.minimo !== '' ? Number(e.minimo) : m.minimo
     });
   });
+  const nivel = Number(escolha && escolha.nivelMin);
   return {
     mods,
     quantos: Number(escolha && escolha.quantos) || mods.filter(m => m.ligado).length || 1,
-    semCorrompido: escolha && escolha.semCorrompido != null ? !!escolha.semCorrompido : !plano.corrompido
+    semCorrompido: escolha && escolha.semCorrompido != null ? !!escolha.semCorrompido : !plano.corrompido,
+    mesmaBase: !escolha || escolha.mesmaBase !== false,
+    nivelMin: nivel > 0 ? nivel : null
   };
+}
+function tituloDaPeca(plano) {
+  if ((plano.raridade === 'raro' || plano.raridade === 'magico' || plano.raridade === 'unico') && plano.nome) return plano.nome;
+  return plano.base || plano.nome || 'Peça';
+}
+function textoDaPeca(plano) {
+  const partes = [];
+  if (plano.base && plano.base !== plano.nome) partes.push(plano.base);
+  if (plano.raridade === 'raro') partes.push('Raro');
+  else if (plano.raridade === 'magico') partes.push('Mágico');
+  else if (plano.raridade === 'unico') partes.push('Único');
+  if (plano.nivel) partes.push('nível ' + plano.nivel);
+  if (plano.corrompido) partes.push('corrompido');
+  return partes.join(' · ');
 }
 async function resultadoTrade(plano, escolha, liga) {
   const consulta = Preco.montarConsulta(plano, escolha);
-  let busca = await consultarAnuncios(liga, consulta);
+  const cot = await obterCotacao(liga).catch(() => null);
+  const emDivine = cot && cot.emDivine;
+  let busca = await consultarAnuncios(liga, consulta, emDivine);
   if (!busca.ok && plano.idioma === 'br') {
     const en = await dadosTrade('us');
     const br = await dadosTrade('br');
@@ -1061,45 +1111,46 @@ async function resultadoTrade(plano, escolha, liga) {
     });
     if (planoEn.base !== plano.base || planoEn.nome !== plano.nome) {
       const consultaEn = Preco.montarConsulta(planoEn, escolha);
-      busca = await consultarAnuncios(liga, consultaEn);
+      busca = await consultarAnuncios(liga, consultaEn, emDivine);
       if (busca.ok) {
         consulta.host = consultaEn.host;
         consulta.body = consultaEn.body;
       }
     }
   }
-  if (!busca.ok) {
-    return {
-      titulo: plano.raridade === 'unico' ? plano.nome : plano.base,
-      texto: (plano.classe || 'Peça') + (plano.nivel ? ' · nível ' + plano.nivel : ''),
-      modo: 'trade',
-      erro: true,
-      aviso: busca.error || 'Não consegui buscar o preço agora.',
-      mods: escolha.mods,
-      quantos: escolha.quantos,
-      semCorrompido: escolha.semCorrompido,
-      anuncios: [],
-      url: Preco.urlDaBusca(liga, consulta)
-    };
-  }
-  const menor = busca.anuncios[0];
-  return {
-    titulo: plano.raridade === 'unico' ? plano.nome : plano.base,
-    texto: (plano.classe || 'Peça') + (plano.nivel ? ' · nível ' + plano.nivel : '') + (plano.corrompido ? ' · corrompido' : ''),
+  const baseDados = {
+    titulo: tituloDaPeca(plano),
+    texto: textoDaPeca(plano),
     modo: 'trade',
-    destaque: menor ? menor.preco : '',
-    detalhe: busca.total
-      ? busca.total + (busca.total === 1 ? ' anúncio' : ' anúncios') + ' com compra imediata. O menor preço está em cima.'
-      : '',
-    aviso: busca.total
-      ? (busca.total < 4 ? 'Poucos anúncios. Confira no site do trade.' : 'Marque os modificadores que importam e busque de novo.')
-      : 'Nenhum anúncio com esses filtros.',
     mods: escolha.mods,
     quantos: escolha.quantos,
     semCorrompido: escolha.semCorrompido,
-    anuncios: busca.anuncios,
+    mesmaBase: escolha.mesmaBase !== false,
+    nivelMin: escolha.nivelMin || null,
+    nivelPeca: plano.nivel || null,
+    basePeca: plano.base || '',
     url: Preco.urlDaBusca(liga, consulta)
   };
+  if (!busca.ok) {
+    return Object.assign(baseDados, {
+      erro: true,
+      aviso: busca.error || 'Não consegui buscar o preço agora.',
+      anuncios: []
+    });
+  }
+  const valores = busca.anuncios.map(a => a.exalted).filter(v => v > 0);
+  const menor = busca.anuncios[0];
+  const medianaTxt = valores.length ? textoExalted(mediana(valores)) : '';
+  return Object.assign(baseDados, {
+    destaque: menor ? menor.preco : '',
+    detalhe: busca.total
+      ? busca.total + (busca.total === 1 ? ' anúncio' : ' anúncios') + ' com compra imediata.' + (medianaTxt ? ' Mediana dos mais baratos: ' + medianaTxt + '.' : ' O menor preço está em cima.')
+      : '',
+    aviso: busca.total
+      ? (busca.total < 4 ? 'Poucos anúncios. Confira no site do trade.' : 'Os mínimos começam um pouco abaixo da peça, para achar anúncios parecidos.')
+      : 'Nenhum anúncio com esses filtros.',
+    anuncios: busca.anuncios
+  });
 }
 async function buscarPrecoSobMouse() {
   if (lendoItem || buscandoPeca) return;

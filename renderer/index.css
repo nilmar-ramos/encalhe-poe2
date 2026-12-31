@@ -78,6 +78,7 @@ input, select, button {
   width:100%; padding:10px 12px; font:inherit; color:var(--texto); background:var(--campo);
   border:1px solid var(--linha); border-radius:var(--raio); caret-color:var(--ouro);
 }
+input[type=checkbox] { width:18px; height:18px; padding:0; border-color:var(--borda); border-radius:5px; }
 button { cursor:pointer; background:var(--painel-2); transition:background-color 150ms ease, border-color 150ms ease, transform 120ms var(--saida); }
 button:active:not(:disabled) { transform:scale(.98); }
 button:disabled { opacity:.55; cursor:wait; }

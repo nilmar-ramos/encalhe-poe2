@@ -13,40 +13,53 @@
   #painel { position:relative; margin:8px; height:calc(100% - 16px); display:flex; flex-direction:column; overflow:hidden; background:var(--painel); border:1px solid var(--borda-viva); border-radius:12px; box-shadow:0 12px 28px rgba(0,0,0,.45); }
   header { display:flex; align-items:flex-start; gap:12px; padding:12px 16px 10px; background:var(--painel-2); border-bottom:1px solid var(--borda); }
   header .arrastar { flex:1; min-width:0; -webkit-app-region:drag; cursor:move; user-select:none; }
-  h1 { margin:0; font:700 13px/1.2 var(--titulo); color:var(--ouro); letter-spacing:.04em; }
-  #peca { margin:4px 0 0; font:700 26px/1.1 var(--titulo); color:var(--ouro-claro); }
+  h1 { margin:0; font:700 26px/1.1 var(--titulo); color:var(--ouro-claro); }
   #meta { margin:4px 0 0; color:var(--fraco); }
   header .fechar { -webkit-app-region:no-drag; flex:none; }
-  #corpo { min-height:0; flex:1; display:flex; flex-direction:column; gap:10px; padding:10px 16px 16px; overflow:hidden; }
+  #corpo { min-height:0; flex:1; display:flex; flex-direction:column; gap:10px; padding:12px 16px 16px; overflow:hidden; }
   #aviso { margin:0; color:var(--fraco); }
   #aviso.erro { color:var(--tirar); }
-  .preco-grande { margin:0; font:700 32px/1.1 var(--titulo); color:var(--ouro-claro); }
-  .sub { margin:4px 0 0; color:var(--fraco); }
-  #grade { min-height:0; flex:1; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:0; overflow:hidden; }
+  #grade { min-height:0; flex:1; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr); gap:0; overflow:hidden; }
   #modsCol, #listaCol { min-height:0; display:flex; flex-direction:column; overflow:hidden; }
-  #modsCol { padding-right:14px; border-right:1px solid var(--borda); }
+  #modsCol { padding-right:16px; border-right:1px solid var(--linha); }
   #listaCol { padding-left:16px; }
-  h2 { margin:0 0 8px; font:700 14px/1.2 var(--titulo); color:var(--ouro); }
-  #mods, #anuncios { min-height:0; flex:1; overflow:auto; padding-right:10px; }
-  .mod { display:grid; grid-template-columns:auto minmax(0,1fr) 88px; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--linha); }
-  .mod input[type="number"] { width:100%; box-sizing:border-box; padding:6px 8px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.2 var(--corpo); }
+  h2 { margin:0 0 8px; font:700 13px/1.2 var(--titulo); color:var(--ouro); letter-spacing:.04em; text-transform:uppercase; }
+  #mods, #anuncios { min-height:0; flex:1; overflow:auto; padding-right:8px; }
+  .filtros { display:flex; flex-direction:column; gap:8px; margin:0 0 10px; }
+  .filtros label, .nivel { display:flex; align-items:center; gap:8px; color:var(--texto); }
+  .filtros input[type="number"], .nivel input[type="number"] { width:64px; height:36px; padding:0 8px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.2 var(--corpo); }
+  .mod { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--linha); }
+  .mod .txt { min-width:0; }
+  .mod .txt b { display:block; font-weight:700; }
+  .mod .txt small { display:block; color:var(--fraco); font-size:13px; }
+  .passo { display:flex; align-items:center; gap:4px; }
+  .passo button { width:36px; height:36px; padding:0; font-size:18px; line-height:1; }
+  .passo input[type="number"] { width:64px; height:36px; box-sizing:border-box; padding:0 8px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.2 var(--corpo); }
+  .passo input[type="number"]::-webkit-outer-spin-button, .passo input[type="number"]::-webkit-inner-spin-button { appearance:none; margin:0; }
   .mod .sem { color:var(--fraco); font-size:13px; }
-  .filtros { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:0 0 8px; }
-  .filtros label { display:flex; align-items:center; gap:6px; }
-  .filtros input[type="number"] { width:64px; padding:6px 8px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.2 var(--corpo); }
-  .anuncio { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 10px; padding:8px 0; border-top:1px solid var(--linha); }
-  .anuncio b { grid-row:1 / 3; align-self:center; color:var(--ouro-claro); }
-  .anuncio span { color:var(--fraco); font-size:14px; }
+  .resumo { flex:none; margin:0 0 8px; }
+  .preco-grande { margin:0; font:700 32px/1.05 var(--titulo); color:var(--ouro-claro); font-variant-numeric:tabular-nums; }
+  .sub { margin:4px 0 0; color:var(--fraco); }
+  .anuncio { padding:10px 0; border-top:1px solid var(--linha); }
+  .anuncio header { display:flex; justify-content:space-between; gap:10px; align-items:baseline; padding:0; background:transparent; border:0; }
+  .anuncio b { color:var(--ouro-claro); font-variant-numeric:tabular-nums; }
+  .anuncio .quando { color:var(--fraco); font-size:13px; white-space:nowrap; }
+  .anuncio .quem { margin:2px 0 0; color:var(--fraco); font-size:14px; }
+  .anuncio ul { margin:6px 0 0; padding:0; list-style:none; color:var(--texto); font-size:14px; }
+  .anuncio li { margin:0; }
   .acoes { display:flex; justify-content:flex-end; gap:8px; flex:none; }
-  button { padding:7px 12px; border:1px solid var(--borda); border-radius:8px; background:var(--painel-2); color:var(--texto); cursor:pointer; font-weight:700; }
+  button { height:40px; padding:0 14px; border:1px solid var(--borda); border-radius:8px; background:var(--painel-2); color:var(--texto); cursor:pointer; font-weight:700; }
   button.abrir { border-color:var(--borda-viva); background:var(--brasa-2); color:#fff; }
   #puxar { position:absolute; right:6px; bottom:6px; width:22px; height:22px; cursor:nwse-resize; -webkit-app-region:no-drag; z-index:3; }
   #puxar::before, #puxar::after { content:""; position:absolute; right:3px; bottom:3px; border-right:2px solid var(--borda-viva); border-bottom:2px solid var(--borda-viva); }
   #puxar::before { width:12px; height:12px; }
   #puxar::after { width:7px; height:7px; }
   @media (max-width: 860px) {
-    #grade { grid-template-columns:1fr; }
-    #modsCol { padding:0 0 10px; border-right:0; border-bottom:1px solid var(--borda); }
+    #corpo { overflow:auto; }
+    #grade { flex:none; grid-template-columns:1fr; overflow:visible; }
+    #modsCol, #listaCol { overflow:visible; }
+    #mods, #anuncios { flex:none; overflow:visible; }
+    #modsCol { padding:0 0 10px; border-right:0; border-bottom:1px solid var(--linha); }
     #listaCol { padding:10px 0 0; }
   }
 </style>
@@ -55,27 +68,32 @@
   <div id="painel">
     <header>
       <div class="arrastar">
-        <h1>Preço da peça</h1>
-        <p id="peca">Peça sob o mouse</p>
+        <h1 id="peca">Peça sob o mouse</h1>
         <p id="meta"></p>
       </div>
       <button type="button" class="fechar" id="fechar">Fechar</button>
     </header>
     <div id="corpo">
       <p id="aviso">Lendo a peça.</p>
-      <p class="preco-grande" id="destaque" hidden></p>
-      <p class="sub" id="detalhe" hidden></p>
+      <p class="preco-grande" id="destaqueTroca" hidden></p>
+      <p class="sub" id="detalheTroca" hidden></p>
       <div id="grade" hidden>
         <div id="modsCol">
           <h2>O que entra na busca</h2>
           <div class="filtros">
-            <label>O anúncio precisa ter <input id="quantos" type="number" min="1" step="1"></label>
+            <label class="nivel"><input id="usarNivel" type="checkbox"> Nível do item <input id="nivelMin" type="number" min="1" step="1"></label>
+            <label><input id="mesmaBase" type="checkbox" checked> <span id="mesmaBaseTexto">Mesma base</span></label>
             <label><input id="semCorr" type="checkbox"> Tirar os corrompidos</label>
+            <label>O anúncio precisa ter <input id="quantos" type="number" min="1" step="1"> dos modificadores marcados</label>
           </div>
           <div id="mods"></div>
         </div>
         <div id="listaCol">
-          <h2>Mais baratos agora</h2>
+          <div class="resumo">
+            <h2>Mais baratos agora</h2>
+            <p class="preco-grande" id="destaque" hidden></p>
+            <p class="sub" id="detalhe" hidden></p>
+          </div>
           <div id="anuncios"></div>
         </div>
       </div>
@@ -93,16 +111,29 @@
     const aviso = document.getElementById('aviso');
     const destaque = document.getElementById('destaque');
     const detalhe = document.getElementById('detalhe');
+    const destaqueTroca = document.getElementById('destaqueTroca');
+    const detalheTroca = document.getElementById('detalheTroca');
     const grade = document.getElementById('grade');
     const modsEl = document.getElementById('mods');
     const anunciosEl = document.getElementById('anuncios');
     const quantos = document.getElementById('quantos');
     const semCorr = document.getElementById('semCorr');
+    const mesmaBase = document.getElementById('mesmaBase');
+    const usarNivel = document.getElementById('usarNivel');
+    const nivelMin = document.getElementById('nivelMin');
     const buscarBtn = document.getElementById('buscar');
     const abrirSite = document.getElementById('abrirSite');
     const puxar = document.getElementById('puxar');
     let dados = null;
     let puxando = null;
+    function rotuloMod(m) {
+      const bits = [];
+      if (m.lado) bits.push(m.lado);
+      if (m.tier) bits.push('T' + m.tier);
+      if (m.valor != null) bits.push('na peça ' + String(m.valor).replace('.', ','));
+      if (m.faixaMin != null && m.faixaMax != null) bits.push('faixa ' + m.faixaMin + '–' + m.faixaMax);
+      return bits.join(' · ');
+    }
     function escolhaAtual() {
       const mods = Array.from(modsEl.querySelectorAll('.mod')).map(linha => ({
         i: Number(linha.dataset.i),
@@ -114,7 +145,9 @@
       return {
         mods,
         quantos: Number(quantos.value) || mods.filter(m => m.ligado).length,
-        semCorrompido: semCorr.checked
+        semCorrompido: semCorr.checked,
+        mesmaBase: mesmaBase.checked,
+        nivelMin: usarNivel.checked ? Number(nivelMin.value) || null : null
       };
     }
     function desenhar() {
@@ -124,31 +157,48 @@
       aviso.textContent = d.aviso || '';
       aviso.className = d.erro ? 'erro' : '';
       aviso.hidden = !d.aviso;
-      destaque.hidden = !d.destaque;
-      destaque.textContent = d.destaque || '';
-      detalhe.hidden = !d.detalhe;
-      detalhe.textContent = d.detalhe || '';
       const troca = d.modo === 'troca';
+      destaqueTroca.hidden = !troca || !d.destaque;
+      detalheTroca.hidden = !troca || !d.detalhe;
+      destaqueTroca.textContent = d.destaque || '';
+      detalheTroca.textContent = d.detalhe || '';
       grade.hidden = troca || d.modo !== 'trade';
       buscarBtn.hidden = d.modo !== 'trade' || !!d.lendo;
       abrirSite.hidden = !d.url;
       if (d.modo !== 'trade') return;
+      destaque.hidden = !d.destaque;
+      detalhe.hidden = !d.detalhe;
+      destaque.textContent = d.destaque || '';
+      detalhe.textContent = d.detalhe || '';
       const mods = Array.isArray(d.mods) ? d.mods : [];
       const ligados = mods.filter(m => m.ligado).length;
       quantos.max = Math.max(1, ligados);
       if (!quantos.value) quantos.value = String(Math.max(1, ligados));
       semCorr.checked = d.semCorrompido !== false;
+      mesmaBase.checked = d.mesmaBase !== false;
+      document.getElementById('mesmaBaseTexto').textContent = d.basePeca ? 'Mesma base: ' + d.basePeca : 'Mesma base';
+      nivelMin.value = d.nivelMin || d.nivelPeca || '';
+      usarNivel.checked = !!d.nivelMin;
+      nivelMin.disabled = !usarNivel.checked;
       modsEl.innerHTML = mods.map(m => {
         const campo = m.stat
-          ? '<input type="number" step="any" value="' + escapar(m.minimo == null ? '' : m.minimo) + '"' + (m.ligado ? '' : ' disabled') + '>'
+          ? '<span class="passo">' +
+              '<button type="button" data-passo="-1" aria-label="Diminuir o mínimo"' + (m.ligado ? '' : ' disabled') + '>−</button>' +
+              '<input type="number" step="any" value="' + escapar(m.minimo == null ? '' : m.minimo) + '"' + (m.ligado ? '' : ' disabled') + '>' +
+              '<button type="button" data-passo="1" aria-label="Aumentar o mínimo"' + (m.ligado ? '' : ' disabled') + '>+</button>' +
+            '</span>'
           : '<span class="sem">sem filtro</span>';
-        return '<label class="mod" data-i="' + m.i + '" data-stat="' + escapar(m.stat || '') + '" data-exato="' + (m.exato ? '1' : '0') + '">' +
+        return '<div class="mod" data-i="' + m.i + '" data-stat="' + escapar(m.stat || '') + '" data-exato="' + (m.exato ? '1' : '0') + '">' +
           '<input type="checkbox"' + (m.ligado ? ' checked' : '') + (m.stat ? '' : ' disabled') + '>' +
-          '<span>' + escapar(m.texto) + '</span>' + campo + '</label>';
+          '<span class="txt"><b>' + escapar(m.texto) + '</b><small>' + escapar(rotuloMod(m)) + '</small></span>' + campo + '</div>';
       }).join('') || '<p class="sub">Esta peça não mostrou modificadores para filtrar.</p>';
       const lista = Array.isArray(d.anuncios) ? d.anuncios : [];
       anunciosEl.innerHTML = lista.length
-        ? lista.map(a => '<div class="anuncio"><b>' + escapar(a.preco) + '</b><span>' + escapar(a.nome) + '</span><span>' + escapar(a.vendedor || '') + '</span></div>').join('')
+        ? lista.map(a => {
+            const modsLista = Array.isArray(a.mods) && a.mods.length ? '<ul>' + a.mods.map(t => '<li>' + escapar(t) + '</li>').join('') + '</ul>' : '';
+            const quem = [a.nome, a.nivel ? 'nível ' + a.nivel : '', a.precoOriginal && a.precoOriginal !== a.preco ? a.precoOriginal : ''].filter(Boolean).join(' · ');
+            return '<article class="anuncio"><header><b>' + escapar(a.preco) + '</b><span class="quando">' + escapar(a.quando || '') + '</span></header><p class="quem">' + escapar(quem) + '</p>' + modsLista + '</article>';
+          }).join('')
         : '<p class="sub">' + (d.lendo ? 'Buscando anúncios.' : 'Nenhum anúncio com esses filtros.') + '</p>';
     }
     function aplicar(d) {
@@ -173,13 +223,23 @@
     document.getElementById('fechar').addEventListener('click', fecharOverlay);
     buscarBtn.addEventListener('click', buscarDeNovo);
     abrirSite.addEventListener('click', () => { if (window.preco && window.preco.abrirSite) window.preco.abrirSite(); });
+    usarNivel.addEventListener('change', () => { nivelMin.disabled = !usarNivel.checked; });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharOverlay(); });
+    modsEl.addEventListener('click', e => {
+      const botao = e.target.closest('button[data-passo]');
+      if (!botao || botao.disabled) return;
+      const linha = botao.closest('.mod');
+      const num = linha && linha.querySelector('input[type="number"]');
+      if (!num || num.disabled) return;
+      const atual = Number(num.value);
+      const proximo = (Number.isFinite(atual) ? atual : 0) + Number(botao.dataset.passo);
+      num.value = String(Math.max(0, Math.round(proximo * 10) / 10));
+    });
     modsEl.addEventListener('change', e => {
       const linha = e.target.closest('.mod');
       if (!linha) return;
       const caixa = linha.querySelector('input[type="checkbox"]');
-      const num = linha.querySelector('input[type="number"]');
-      if (num) num.disabled = !caixa.checked;
+      linha.querySelectorAll('input[type="number"], button[data-passo]').forEach(el => { el.disabled = !caixa.checked; });
       const ligados = modsEl.querySelectorAll('.mod input[type="checkbox"]:checked').length;
       quantos.max = Math.max(1, ligados);
       if (Number(quantos.value) > ligados) quantos.value = String(Math.max(1, ligados));
@@ -203,22 +263,27 @@
       if (window.preco.aoAtualizar) window.preco.aoAtualizar(() => window.preco.dados().then(aplicar).catch(() => {}));
     } else {
       aplicar({
-        titulo: 'Anel de Rubi',
-        texto: 'Anel · nível 80',
+        titulo: 'Aperto Empyreano',
+        texto: 'Anel de Rubi · Raro · nível 73',
         modo: 'trade',
-        aviso: '3 anúncios com compra imediata.',
-        destaque: '1 Exalted',
-        detalhe: 'Menor preço agora.',
+        aviso: 'Os mínimos começam um pouco abaixo da peça, para achar anúncios parecidos.',
+        destaque: '18,3 Exalted',
+        detalhe: '12 anúncios com compra imediata. Mediana dos mais baratos: 155 Exalted.',
+        basePeca: 'Anel de Rubi',
+        nivelPeca: 73,
+        mesmaBase: true,
         mods: [
-          { i: 0, texto: '+40 de vida máxima', stat: 'explicit.stat_3299347043', minimo: 40, ligado: true },
-          { i: 1, texto: '+18% à resistência a dano de fogo', stat: 'explicit.stat_3372524247', minimo: 18, ligado: true }
+          { i: 0, texto: '+27(20-30)% à resistência a dano de fogo', lado: 'sufixo', tier: 4, valor: 27, faixaMin: 20, faixaMax: 30, stat: 'explicit.fire', minimo: 24, ligado: true },
+          { i: 1, texto: 'Adiciona de 1(-2) a 45(41-47) de dano elétrico aos ataques', lado: 'prefixo', tier: 3, valor: 23, faixaMin: 1, faixaMax: 45, stat: 'explicit.light', minimo: 20, ligado: true },
+          { i: 2, texto: '+55(55-64) de mana máximo', lado: 'prefixo', tier: 8, valor: 55, faixaMin: 55, faixaMax: 64, stat: 'explicit.mana', minimo: 49, ligado: true },
+          { i: 3, texto: 'Velocidade de regeneração de mana aumentada em 39(30-39)%', lado: 'sufixo', tier: 6, valor: 39, faixaMin: 30, faixaMax: 39, stat: 'explicit.regen', minimo: 35, ligado: true }
         ],
         anuncios: [
-          { preco: '1 Exalted', nome: 'Anel firme', vendedor: 'Conta' },
-          { preco: '2 Exalted', nome: 'Anel vivo', vendedor: 'Conta' }
+          { preco: '18,3 Exalted', precoOriginal: '18,3 Exalted', nome: 'Anel firme', nivel: 82, quando: '3 h', mods: ['+25% à resistência a dano de fogo', '+50 de mana máximo'] },
+          { preco: '54,8 Exalted', precoOriginal: '54,8 Exalted', nome: 'Anel vivo', nivel: 79, quando: '6 h', mods: ['+26% à resistência a dano de fogo', '39% de regeneração de mana'] }
         ],
         url: 'https://www.pathofexile.com/trade2',
-        quantos: 2,
+        quantos: 4,
         semCorrompido: true
       });
     }

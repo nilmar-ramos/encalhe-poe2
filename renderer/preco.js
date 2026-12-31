@@ -19,7 +19,9 @@
   }
 
   function numerosDoMod(texto) {
-    const limpo = textoLimpo(texto).replace(/\(\s*-?\d+(?:[.,]\d+)?\s*[—–-]\s*-?\d+(?:[.,]\d+)?\s*\)/g, '');
+    // A faixa entre parênteses é o intervalo do tier, não o valor da peça.
+    // "1(-2) a 45(41-47)" precisa virar 1 e 45; o -2 não entra na média.
+    const limpo = textoLimpo(texto).replace(/\([^)]*\)/g, '');
     return (limpo.match(/-?\d+(?:[.,]\d+)?/g) || []).map(n => parseFloat(n.replace(',', '.')));
   }
 
@@ -28,6 +30,13 @@
     if (!nums.length) return null;
     if (nums.length === 1) return nums[0];
     return Math.round(((nums[0] + nums[1]) / 2) * 10) / 10;
+  }
+
+  function minimoComparavel(valor) {
+    if (valor == null || !Number.isFinite(Number(valor))) return null;
+    const n = Number(valor);
+    const baixo = Math.floor(n * 0.9);
+    return baixo > 0 ? baixo : n;
   }
 
   function pilhaDoTexto(texto) {
@@ -98,15 +107,19 @@
       const stat = acharStat(indice, mod);
       const valor = valorDeBusca(mod && mod.texto);
       const nivel = stat && /level of|nivel de|to level|ao nivel/i.test(stat.texto);
+      const faixaMin = mod && mod.faixaMin != null ? mod.faixaMin : null;
       return {
         i,
         texto: mod.texto,
         tipo: mod.tipo || '',
         lado: mod.lado || '',
+        tier: mod && mod.qualidadeJogo ? mod.qualidadeJogo : null,
+        faixaMin,
+        faixaMax: mod && mod.faixaMax != null ? mod.faixaMax : null,
         stat: stat ? stat.id : '',
         statTexto: stat ? stat.texto : '',
         valor,
-        minimo: valor,
+        minimo: nivel ? valor : minimoComparavel(valor),
         exato: !!nivel,
         ligado: !!stat
       };
@@ -121,10 +134,14 @@
     const idioma = plano.idioma === 'br' ? 'br' : 'us';
     const query = { status: { option: 'securable' } };
     if (plano.raridade === 'unico' && plano.nome && plano.nome !== plano.base) query.name = plano.nome;
-    if (plano.base) query.type = plano.base;
+    if (plano.base && (!escolha || escolha.mesmaBase !== false)) query.type = plano.base;
     const filtros = {};
     if (plano.raridade === 'normal' || plano.raridade === 'magico' || plano.raridade === 'raro') {
       filtros.type_filters = { filters: { rarity: { option: plano.raridade === 'magico' ? 'magic' : plano.raridade === 'raro' ? 'rare' : 'normal' } } };
+    }
+    if (escolha && escolha.nivelMin) {
+      if (!filtros.type_filters) filtros.type_filters = { filters: {} };
+      filtros.type_filters.filters.ilvl = { min: Number(escolha.nivelMin) };
     }
     if (escolha && escolha.semCorrompido) {
       filtros.misc_filters = { filters: { corrupted: { option: 'false' } } };
@@ -189,7 +206,7 @@
   ];
 
   const api = {
-    normalizar, modelo, valorDeBusca, pilhaDoTexto, corrompidoDoTexto, ehTroca,
+    normalizar, modelo, valorDeBusca, minimoComparavel, pilhaDoTexto, corrompidoDoTexto, ehTroca,
     indiceStats, acharStat, modsParaBusca, montarConsulta, urlDaBusca,
     nomeIngles, acharNoCatalogo, hostDoIdioma, TROCAS
   };

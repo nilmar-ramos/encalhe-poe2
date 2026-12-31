@@ -1,4 +1,4 @@
-// Tela Configurações: uma tecla para cada comando do chat.
+// Tela Comandos: uma tecla para cada comando do chat.
 (function () {
   const estado = { lista: [], msg: '', capturando: '' };
 
