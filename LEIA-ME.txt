@@ -43,8 +43,12 @@ de troca. Equipamentos buscam os anúncios de compra imediata no trade.
 Marque quais modificadores entram na busca e o valor mínimo de cada um.
 O botão abre a mesma busca no site oficial. Se F8 já estiver em uso,
 abra Preço e escolha outro atalho.
-Em Economia, escolha a categoria e a liga. A busca acha o nome
-em português ou em inglês. Os preços vêm do poe.ninja.
+Em Economia, Sinais lê os últimos 7 dias e separa queda com
+liquidez, alta com liquidez e preço pouco confiável. Clique num
+item para ver o motivo e o gráfico. O app só avisa. A compra e
+a venda ficam no jogo. Nas outras categorias, escolha a liga.
+A busca acha o nome em português ou em inglês. Os preços vêm
+do poe.ninja.
 Em Filtro, escolha o filtro online ou o arquivo da pasta do jogo.
 Dá para mostrar ou esconder o item e mudar tier, cores, tamanho,
 feixe de luz, ícone do minimapa e som. Equipamentos também se

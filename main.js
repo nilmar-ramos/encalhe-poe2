@@ -1958,6 +1958,149 @@ ipcMain.handle('abrir-trade-unico', async (_event, liga, nome, base) => {
   return { ok: true };
 });
 
+const NOMES_ECONOMIA = {
+  Currency: 'Moedas', Fragments: 'Fragmentos', Abyss: 'Ossos abissais', UncutGems: 'Gemas brutas',
+  LineageSupportGems: 'Gemas de linhagem', Essences: 'Essências', SoulCores: 'Núcleos de alma',
+  Idols: 'Ídolos', Runes: 'Runas', Ritual: 'Presságios', Expedition: 'Expedição',
+  Delirium: 'Emoções líquidas', Breach: 'Catalisadores', Verisium: 'Verisium',
+  UniqueWeapons: 'Armas únicas', UniqueArmours: 'Armaduras únicas', UniqueAccessories: 'Acessórios únicos',
+  UniqueFlasks: 'Frascos únicos', UniqueCharms: 'Patuás únicos', UniqueJewels: 'Joias únicas',
+  UniqueTablets: 'Tábuas únicas', UniqueSanctumRelics: 'Relíquias únicas'
+};
+async function emFila(lista, limite, tarefa) {
+  const saida = new Array(lista.length);
+  let i = 0;
+  async function trabalhador() {
+    while (i < lista.length) {
+      const idx = i++;
+      saida[idx] = await tarefa(lista[idx], idx);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limite, lista.length) }, trabalhador));
+  return saida;
+}
+function linhaSinal(tipo, info, linha, item, pt) {
+  const sparkBruto = info.unico ? linha.sparkLine : linha.sparkline;
+  const mudanca = sparkBruto && sparkBruto.totalChange != null ? Number(sparkBruto.totalChange) : null;
+  const nome = info.unico ? (linha.name || '') : ((item && item.name) || linha.id || '');
+  if (!nome || !(Number(info.unico ? linha.primaryValue : linha.primaryValue) > 0) || mudanca == null) return null;
+  return {
+    id: String(info.unico ? (linha.detailsId || linha.name) : linha.id),
+    linhaId: info.unico ? String(linha.id) : '',
+    detailsId: String((info.unico ? linha.detailsId : (item && item.detailsId)) || ''),
+    tipo,
+    categoria: NOMES_ECONOMIA[tipo] || tipo,
+    unico: !!info.unico,
+    nome,
+    pt: pt.get(nome) || '',
+    base: info.unico ? (linha.baseType || '') : '',
+    icone: iconeEconomia(info.unico ? linha.icon : (item && item.image)),
+    valor: Number(linha.primaryValue) || 0,
+    volume: info.unico ? 0 : (Number(linha.volumePrimaryValue) || 0),
+    anuncios: info.unico ? (Number(linha.listingCount) || 0) : 0,
+    mudanca,
+    spark: { change: mudanca, data: (sparkBruto && sparkBruto.data) || [] },
+    nivel: info.unico ? (Number(linha.levelRequired) || 0) : 0,
+    corrompido: !!(info.unico && linha.corrupted)
+  };
+}
+async function sinaisEconomia(liga, forcar) {
+  const tipos = Object.keys(TIPOS_ECONOMIA);
+  if (forcar) {
+    for (const tipo of tipos) {
+      cacheNinja.delete(liga + '|' + tipo);
+      cacheNinja.delete('stash|' + liga + '|' + tipo);
+    }
+  }
+  const pt = await nomesEmPortugues();
+  const falhas = [];
+  const blocos = await emFila(tipos, 3, async tipo => {
+    const info = TIPOS_ECONOMIA[tipo];
+    try {
+      let dados = info.unico ? await overviewUnicos(liga, tipo) : await overviewNinja(liga, tipo);
+      if (info.unico && (!dados || !dados.lines.length) && tipo === 'UniqueTablets') dados = await overviewUnicos(liga, 'PrecursorTablets');
+      if (!dados) { falhas.push(NOMES_ECONOMIA[tipo] || tipo); return []; }
+      const porId = new Map((dados.items || []).map(i => [i.id, i]));
+      return (dados.lines || []).map(l => linhaSinal(tipo, info, l, porId.get(l.id), pt)).filter(Boolean);
+    } catch (e) {
+      falhas.push(NOMES_ECONOMIA[tipo] || tipo);
+      return [];
+    }
+  });
+  const itens = blocos.flat();
+  if (!itens.length) return { ok: false, error: 'Não consegui ler a economia agora.' };
+  const moedas = await overviewNinja(liga, 'Currency');
+  const rates = (moedas && moedas.core && moedas.core.rates) || {};
+  const exalted = ((moedas && moedas.lines) || []).find(l => l && l.id === 'exalted');
+  const sparkEx = exalted && exalted.sparkline ? Number(exalted.sparkline.totalChange) : null;
+  return {
+    ok: true,
+    liga,
+    quando: Date.now(),
+    rates,
+    cambio: {
+      exalted: Number(rates.exalted) || 0,
+      chaos: Number(rates.chaos) || 0,
+      exaltedSemana: Number.isFinite(sparkEx) ? sparkEx : null
+    },
+    itens,
+    falhas
+  };
+}
+ipcMain.handle('sinais-economia', async (_event, liga, forcar) => {
+  try { return await sinaisEconomia(ligaEconomiaOk(liga), !!forcar); }
+  catch (e) { return { ok: false, error: 'Não consegui ler a economia agora.' }; }
+});
+ipcMain.handle('icones-economia', async (_event, urls) => {
+  const lista = Array.isArray(urls) ? urls.slice(0, 48) : [];
+  const mapa = {};
+  await Promise.all(lista.map(async url => {
+    const seguro = iconeEconomia(url);
+    if (!seguro) return;
+    mapa[seguro] = await iconeEmbutido(seguro);
+  }));
+  return { ok: true, mapa };
+});
+ipcMain.handle('historico-economia', async (_event, liga, tipo, id) => {
+  try {
+    const info = TIPOS_ECONOMIA[tipo];
+    const chaveId = String(id || '').trim();
+    if (!info || !chaveId || chaveId.length > 80) return { ok: false, error: 'Não achei o histórico deste item.' };
+    const ligaOk = ligaEconomiaOk(liga);
+    if (info.unico) {
+      if (!/^\d{1,12}$/.test(chaveId)) return { ok: false, error: 'Não achei o histórico deste item.' };
+      const r = await requestJson('https://poe.ninja/poe2/api/economy/stash/current/item/history?league=' + encodeURIComponent(ligaOk) + '&type=' + encodeURIComponent(tipo) + '&id=' + encodeURIComponent(chaveId));
+      if (r.status !== 200 || !Array.isArray(r.json)) return { ok: false, error: 'Histórico indisponível agora.' };
+      const pontos = r.json.slice().reverse().map(p => ({
+        quando: Number(p.daysAgo) || 0,
+        valor: Number(p.value) || 0,
+        volume: Number(p.count) || 0
+      })).filter(p => p.valor > 0);
+      return { ok: true, unidade: 'Divine', pontos };
+    }
+    if (!/^[a-z0-9-]{1,80}$/.test(chaveId)) return { ok: false, error: 'Não achei o histórico deste item.' };
+    const r = await requestJson('https://poe.ninja/poe2/api/economy/exchange/current/details?league=' + encodeURIComponent(ligaOk) + '&type=' + encodeURIComponent(tipo) + '&id=' + encodeURIComponent(chaveId));
+    if (r.status !== 200 || !r.json || !Array.isArray(r.json.pairs)) return { ok: false, error: 'Histórico indisponível agora.' };
+    const par = r.json.pairs.find(p => p && p.id === 'divine') || r.json.pairs[0];
+    const pontos = ((par && par.history) || []).slice().reverse().map(p => ({
+      quando: String(p.timestamp || ''),
+      valor: Number(p.rate) || 0,
+      volume: Number(p.volumePrimaryValue) || 0
+    })).filter(p => p.valor > 0);
+    return { ok: true, unidade: par && par.id === 'divine' ? 'Divine' : (par && par.id) || 'Divine', pontos };
+  } catch (e) {
+    return { ok: false, error: 'Histórico indisponível agora.' };
+  }
+});
+ipcMain.handle('abrir-economia-item', async (_event, liga, tipo, detailsId) => {
+  const info = TIPOS_ECONOMIA[tipo];
+  const id = String(detailsId || '').trim();
+  if (!info || !/^[a-z0-9-]{1,80}$/.test(id)) return { ok: false };
+  const slug = ligaEconomiaOk(liga).toLowerCase().replace(/[^a-z0-9]+/g, '');
+  await shell.openExternal('https://poe.ninja/poe2/economy/' + slug + '/' + info.pagina + '/' + id);
+  return { ok: true };
+});
+
 // ---- Filtro: lê a pasta do jogo e grava um arquivo novo ----
 const ID_FILTRO = /^(online|local):[^\\/:*?"<>|\r\n]{1,120}$/;
 let cacheBasesFiltro = { quando: 0, mapa: null };
