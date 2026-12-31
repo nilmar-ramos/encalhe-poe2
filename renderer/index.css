@@ -143,17 +143,11 @@ tr.mantido td { background:#1b1d2d; }
 #vendidos td.item .bloco { max-width:min(460px, 40vw); }
 #vendidos td.item .dica, #vendidos td.item .aba { max-width:100%; }
 #vendidos th:not(:first-child) { width:130px; }
-.craft-corpo { padding:18px 18px 8px; max-width:68ch; }
+.craft-corpo { padding:18px 18px 8px; max-width:110ch; }
 .craft-corpo p { margin:0 0 10px; }
 .craft-passo { font-size:18px; }
 .craft-passo b, .craft-nota { color:var(--fraco); }
 .craft-passo b { color:var(--ouro-claro); }
-.craft-resultado { margin-top:8px; padding:14px; background:var(--painel-2); border:1px solid var(--borda); border-radius:12px; }
-.craft-resultado strong { display:block; color:var(--ouro-claro); font-size:18px; }
-.craft-resultado p { margin:6px 0 0; }
-.craft-resultado button { width:auto; margin-top:12px; }
-.craft-acoes { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
-.craft-acoes button { width:auto; }
 #vistaCraft { overflow:auto; }
 .craft-atalhos { margin:14px 0 8px; padding-top:12px; border-top:1px solid var(--linha); }
 .craft-atalhos-titulo { margin:0 0 6px; font:700 16px/1.2 var(--titulo); color:var(--ouro-claro); }
@@ -179,7 +173,8 @@ tr.mantido td { background:#1b1d2d; }
 #rodHora:empty { display:none; }
 
 /* Carregando */
-#carregando { position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; background:rgba(12,9,16,.74); }
+#carregando { position:fixed; top:46px; right:0; bottom:34px; left:232px; z-index:40; display:flex; align-items:center; justify-content:center; background:rgba(12,9,16,.74); }
+.recolhida #carregando { left:68px; }
 .spin { width:38px; height:38px; border:3px solid var(--linha); border-top-color:var(--brasa-claro); border-radius:50%; animation:girar .7s linear infinite; }
 @keyframes girar { to { transform:rotate(360deg); } }
 

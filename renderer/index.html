@@ -91,28 +91,15 @@
     </section>
     <section class="vista oculto" id="vistaCraft">
       <div class="craft-corpo">
-        <p class="craft-passo">No jogo, passe o mouse na peça e aperte <b id="atalhoPecaTexto">Ctrl+Shift+O</b>.</p>
-        <p>O Workbench lê a peça que o mouse está marcando e abre a página dela no poe2db.</p>
-        <p class="craft-passo">Para as opções do craft, aperte <b id="atalhoPrintTexto">Ctrl+Shift+E</b>, arraste sobre elas e solte.</p>
-        <p>O app lê aquele pedaço e marca a melhor opção. <b id="atalhoRepetirTexto">Ctrl+Shift+A</b> repete a última área.</p>
+        <p class="craft-passo">No jogo, passe o mouse na peça e aperte <b id="atalhoPecaTexto">F9</b>.</p>
+        <p>A janela de modificadores abre por cima do jogo. Em cima fica o que já veio. Embaixo fica o que ainda pode vir neste nível: prefixos, sufixos e as outras listas. Clique numa linha para ver todas as faixas. Arraste o topo para mover e puxe o canto para mudar o tamanho. O botão abre esses prefixos e sufixos no poe2db.</p>
         <div class="craft-atalhos">
           <p class="craft-atalhos-titulo">Atalhos</p>
-          <p class="craft-nota">Se outro programa já usa a combinação, escolha outra. Clique no atalho e aperte a nova tecla junto com Ctrl, Alt ou Shift.</p>
-          <div class="craft-atalho"><span>Ler a peça sob o mouse</span><button type="button" id="atalhoPeca">Ctrl+Shift+O</button></div>
-          <div class="craft-atalho"><span>Selecionar a área do print</span><button type="button" id="atalhoPrint">Ctrl+Shift+E</button></div>
-          <div class="craft-atalho"><span>Repetir a última área</span><button type="button" id="atalhoRepetir">Ctrl+Shift+A</button></div>
+          <p class="craft-nota">Se outro programa já usa a combinação, escolha outra. Clique no atalho e aperte F1 a F12, ou uma tecla junto com Ctrl, Alt ou Shift.</p>
+          <div class="craft-atalho"><span>Ler a peça sob o mouse</span><button type="button" id="atalhoPeca">F9</button></div>
           <p id="atalhoEstado" class="craft-nota" hidden></p>
         </div>
         <p class="craft-nota">Fechar a janela deixa o Workbench na bandeja, com os atalhos ativos. Para encerrar, use Sair no ícone da bandeja.</p>
-        <div class="craft-acoes">
-          <button type="button" id="craftPrint">Selecionar área</button>
-          <button type="button" id="craftRepetir">Repetir última área</button>
-        </div>
-        <div id="craftResultado" class="craft-resultado" hidden>
-          <strong id="craftNome"></strong>
-          <p id="craftTexto"></p>
-          <button type="button" class="principal" id="craftAbrir" hidden>Abrir no poe2db</button>
-        </div>
       </div>
     </section>
 </main>
@@ -177,16 +164,7 @@ function carregando(ligado) {
 }
 const comparacoes = {};
 const titulos = { anuncios:'Anúncios', vendidos:'Vendeu / saiu', conta:'Conta', craft:'Craft' };
-const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista hoje', conta:'Sua conta e a liga da consulta', craft:'A peça sob o mouse e as opções do print' };
-let urlPeca = '';
-function mostrarPecaLida(dados) {
-  if (!dados) return;
-  $('craftResultado').hidden = false;
-  $('craftNome').textContent = dados.titulo || 'Peça';
-  $('craftTexto').textContent = dados.texto || '';
-  urlPeca = dados.url || '';
-  $('craftAbrir').hidden = !urlPeca;
-}
+const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista hoje', conta:'Sua conta e a liga da consulta', craft:'Modificadores da peça sob o mouse' };
 let horaBusca = 0;
 function atualizarRodape() {
   const temNome = !!$('conta').value.trim();
@@ -473,6 +451,7 @@ function abrirMenu(btn) {
     (temPosicao(item) ? '<button type="button" role="menuitem" data-acao="bau" data-id="' + escapar(item.id) + '">Onde está no baú</button>' : '') +
     '<button type="button" role="menuitem" data-acao="comparar" data-id="' + item.id + '">Comparar mercado</button>' +
     '<button type="button" role="menuitem" data-acao="abrir" data-id="' + item.id + '">Ver no trade</button>' +
+    '<button type="button" role="menuitem" data-acao="poe2db" data-id="' + item.id + '">Ver no poe2db</button>' +
     ((a.classe === 'baixar' || a.classe === 'tirar') ? '<button type="button" role="menuitem" data-acao="baixei" data-id="' + item.id + '">Já baixei</button>' : '') +
     '<button type="button" role="menuitem" data-acao="manter" data-id="' + item.id + '">' + (mantido ? 'Voltar a avisar' : 'Manter valor por 3 dias') + '</button>' +
     '<button type="button" role="menuitem" data-acao="retirar" data-id="' + item.id + '">Tirei da loja</button>';
@@ -631,17 +610,12 @@ async function buscar() {
   } finally { buscando = false; $('buscar').disabled = $('atualizar').disabled = false; carregando(false); posicionarEntrada(); }
 }
 document.querySelectorAll('button[data-vista]').forEach(btn => btn.addEventListener('click', () => trocarVista(btn.dataset.vista)));
-$('craftAbrir').addEventListener('click', () => { if (urlPeca) window.app.abrirPeca(); });
-$('craftPrint').addEventListener('click', () => window.app.iniciarPrint());
-$('craftRepetir').addEventListener('click', () => window.app.repetirPrint());
-const botoesAtalho = { peca: $('atalhoPeca'), print: $('atalhoPrint'), repetir: $('atalhoRepetir') };
+const botoesAtalho = { peca: $('atalhoPeca') };
 let capturandoAtalho = '';
 const modsAtalho = { ctrl: false, alt: false, shift: false };
 function mostrarAtalhos(dados) {
   if (!dados || !dados.textos) return;
   $('atalhoPecaTexto').textContent = dados.textos.peca;
-  $('atalhoPrintTexto').textContent = dados.textos.print;
-  $('atalhoRepetirTexto').textContent = dados.textos.repetir;
   Object.keys(botoesAtalho).forEach(chave => {
     if (capturandoAtalho !== chave) botoesAtalho[chave].textContent = dados.textos[chave];
   });
@@ -681,13 +655,13 @@ document.addEventListener('keydown', async e => {
   else if (e.code && /^Key[A-Z]$/.test(e.code)) tecla = e.code.slice(3);
   else if (e.code && /^Digit[0-9]$/.test(e.code)) tecla = e.code.slice(5);
   else if (e.key.length === 1 && /[a-z0-9]/i.test(e.key)) tecla = e.key.toUpperCase();
-  if (!partes.length || !tecla) {
-    $('atalhoEstado').textContent = 'Use Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
+  if (!tecla || (!partes.length && !/^F([1-9]|1[0-2])$/.test(tecla))) {
+    $('atalhoEstado').textContent = 'Use F1 a F12, ou Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
     return;
   }
   const qual = capturandoAtalho;
   capturandoAtalho = '';
-  const res = await window.app.definirAtalho(qual, partes.join('+') + '+' + tecla);
+  const res = await window.app.definirAtalho(qual, partes.length ? partes.join('+') + '+' + tecla : tecla);
   mostrarAtalhos(res);
   if (!res || !res.ok) {
     $('atalhoEstado').hidden = false;
@@ -695,7 +669,7 @@ document.addEventListener('keydown', async e => {
       ? (res.texto || 'Essa combinação') + ' já está em uso. Clique no atalho e escolha outra.'
       : res && res.motivo === 'repetido'
         ? 'Essa combinação já é outro atalho do Workbench. Escolha outra.'
-        : 'Essa combinação não serve. Use Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
+        : 'Essa combinação não serve. Use F1 a F12, ou Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
   } else {
     $('atalhoEstado').hidden = false;
     $('atalhoEstado').textContent = 'Atalho salvo.';
@@ -708,7 +682,6 @@ document.addEventListener('keyup', e => {
 });
 if (window.app.aoAtalhos) window.app.aoAtalhos(mostrarAtalhos);
 if (window.app.lerAtalhos) window.app.lerAtalhos().then(mostrarAtalhos);
-if (window.app.aoLerPeca) window.app.aoLerPeca(mostrarPecaLida);
 ligarHover($('lista'));
 $('lista').addEventListener('scroll', () => { fecharMenu(); fecharCard(); }, { passive: true });
 async function executarAcao(btn) {
@@ -725,6 +698,14 @@ async function executarAcao(btn) {
     } finally { carregando(false); }
   } else if (acao === 'bau') { abrirBau(item); }
   else if (acao === 'abrir') { fecharMenu(); window.app.abrirItemNavegador(item, $('liga').value); }
+  else if (acao === 'poe2db') {
+    fecharMenu();
+    $('status').className = '';
+    $('status').textContent = 'Abrindo a peça no poe2db…';
+    const res = await window.app.abrirPoe2dbAnuncio(item);
+    $('status').textContent = res && res.ok ? 'Abri a página da peça no poe2db.' : 'A página desta peça no poe2db não abriu agora.';
+    if (!res || !res.ok) $('status').className = 'erro';
+  }
   else if (acao === 'baixei') {
     cfg.baixados[item.id] = item.preco + '|' + item.moeda;
     cfg.ignorados = normalizarMantidos(cfg.ignorados).filter(x => x.id !== item.id);

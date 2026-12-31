@@ -1,6 +1,6 @@
 {
   "name": "anuncios-parados-poe2",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "description": "Mostra os anúncios parados no trade do Path of Exile 2, avisa quando vale baixar o preço ou tirar, e ajuda a escolher opções de craft. Só avisa: não muda preço nem mexe em arquivo nenhum.",
   "author": "nilmar-ramos",
@@ -27,14 +27,10 @@
       "preload-aviso.js",
       "preload-guia.js",
       "preload-peca.js",
-      "preload-selecao.js",
-      "preload-craft.js",
+      "preload-pool.js",
       "renderer/**/*",
       "assets/**/*",
       "package.json"
-    ],
-    "asarUnpack": [
-      "renderer/ocr/**"
     ],
     "afterPack": "build/icone-exe.js",
     "win": {

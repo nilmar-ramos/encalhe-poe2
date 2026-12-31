@@ -1,6 +1,6 @@
 # Workbench
 
-App para Windows que mostra há quanto tempo seus itens de compra imediata estão anunciados no trade do Path of Exile 2 e avisa quais vale baixar de preço ou tirar. Fechar a janela deixa o app na bandeja. Em Craft, Ctrl+Shift+O lê a peça sob o mouse e abre a página dela no poe2db. Ctrl+Shift+E seleciona as opções na tela, lê o print e marca a melhor. Em Craft dá para trocar esses atalhos quando outro programa já usa a combinação.
+App para Windows que mostra há quanto tempo seus itens de compra imediata estão anunciados no trade do Path of Exile 2 e avisa quais vale baixar de preço ou tirar. Fechar a janela deixa o app na bandeja. Em Craft, F9 lê a peça sob o mouse e abre, por cima do jogo, a janela móvel com os modificadores que ela já tem e os que ainda pode receber. Clique numa linha para ver todas as faixas. Em cada anúncio dá para abrir a peça no poe2db. Em Craft dá para trocar o atalho quando outro programa já usa a combinação.
 
 O app só lê e avisa. Quem muda o preço é você, no jogo.
 

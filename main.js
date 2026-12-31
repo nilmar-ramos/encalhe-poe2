@@ -1,9 +1,8 @@
-const { app, BrowserWindow, ipcMain, shell, net, session, screen, clipboard, globalShortcut, Tray, Menu, nativeImage, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, net, session, screen, clipboard, globalShortcut, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
-const { pathToFileURL } = require('url');
 const ItemCopia = require('./renderer/item-copia.js');
 const TiersAoVivo = require('./renderer/tiers-ao-vivo.js');
 
@@ -54,7 +53,7 @@ function createWindow() {
     event.preventDefault();
     win.hide();
   });
-  win.on('closed', () => { janelaPrincipal = null; fecharAviso(); fecharGuia(); fecharPeca(); fecharPrint(); });
+  win.on('closed', () => { janelaPrincipal = null; fecharAviso(); fecharGuia(); fecharPeca(); fecharPool(); });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 function criarBandeja() {
@@ -77,10 +76,11 @@ app.whenReady().then(() => {
   createWindow();
   criarBandeja();
   registrarAtalhos();
+  iniciarAjudanteCopia();
   app.on('activate', () => mostrarJanela());
 });
 app.on('before-quit', () => { saindo = true; });
-app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('will-quit', () => { globalShortcut.unregisterAll(); encerrarAjudanteCopia(); });
 app.on('window-all-closed', () => { /* a bandeja mantém o app ativo */ });
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -241,6 +241,7 @@ ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
           explicitos: linhasMod(x.item.explicitMods),
           runas: linhasMod(x.item.runeMods),
           encantos: linhasMod(x.item.enchantMods),
+          classe: x.item.itemClass || '',
           descricao: x.item.descrText || '',
           sabor: Array.isArray(x.item.flavourText) ? x.item.flavourText.join(' ') : (x.item.flavourText || ''),
           preco: x.listing.price ? x.listing.price.amount : null,
@@ -618,22 +619,24 @@ ipcMain.on('guia-fechar', event => {
 
 // ---- Atalhos: o padrão pode estar ocupado por outro programa ----
 const ATALHOS_PADRAO = {
-  peca: 'CommandOrControl+Shift+O',
-  print: 'CommandOrControl+Shift+E',
-  repetir: 'CommandOrControl+Shift+A'
+  peca: 'F9'
 };
-let estadoAtalhos = { peca: false, print: false, repetir: false };
+const ATALHO_PECA_ANTIGO = 'CommandOrControl+Shift+O';
+let estadoAtalhos = { peca: false };
 function textoAtalho(acelerador) {
   return String(acelerador || '').replace(/CommandOrControl/g, 'Ctrl');
 }
 function aceleradorValido(valor) {
-  return /^(?:(?:CommandOrControl|Alt|Shift)\+){1,3}(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$/.test(String(valor || ''));
+  const texto = String(valor || '');
+  return /^F(?:[1-9]|1[0-2])$/.test(texto)
+    || /^(?:(?:CommandOrControl|Alt|Shift)\+){1,3}(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$/.test(texto);
 }
 function atalhosSalvos() {
   const salvos = (lerConfig().atalhos && typeof lerConfig().atalhos === 'object') ? lerConfig().atalhos : {};
   const saida = {};
   Object.keys(ATALHOS_PADRAO).forEach(chave => {
-    saida[chave] = aceleradorValido(salvos[chave]) ? salvos[chave] : ATALHOS_PADRAO[chave];
+    const salvo = chave === 'peca' && salvos[chave] === ATALHO_PECA_ANTIGO ? '' : salvos[chave];
+    saida[chave] = aceleradorValido(salvo) ? salvo : ATALHOS_PADRAO[chave];
   });
   return saida;
 }
@@ -641,7 +644,7 @@ function dadosAtalhos() {
   const atalhos = atalhosSalvos();
   return {
     atalhos,
-    textos: { peca: textoAtalho(atalhos.peca), print: textoAtalho(atalhos.print), repetir: textoAtalho(atalhos.repetir) },
+    textos: { peca: textoAtalho(atalhos.peca) },
     ok: estadoAtalhos
   };
 }
@@ -649,12 +652,14 @@ function avisarAtalhos() {
   if (janelaPrincipal && !janelaPrincipal.isDestroyed()) janelaPrincipal.webContents.send('atalhos-atualizados', dadosAtalhos());
 }
 
-// ---- Peça sob o mouse: o atalho copia o item no jogo e abre o poe2db ----
+// ---- Peça sob o mouse: o atalho copia o item no jogo e mostra prefixos e sufixos ----
 let janelaPeca = null;
+let janelaPool = null;
 let dadosPeca = null;
 let buscandoPeca = false;
 let ultimoItem = null;
 const paginasClasse = new Map();
+const paginasTiers = new Map();
 
 function fecharPeca() {
   const w = janelaPeca;
@@ -679,7 +684,6 @@ function mostrarPeca(dados) {
   w.webContents.on('will-navigate', e => e.preventDefault());
   w.on('closed', () => { if (janelaPeca === w) janelaPeca = null; });
   w.loadFile(path.join(__dirname, 'renderer', 'peca.html'));
-  if (janelaPrincipal && !janelaPrincipal.isDestroyed()) janelaPrincipal.webContents.send('peca-lida', dados);
   return area;
 }
 ipcMain.handle('dados-peca', () => dadosPeca);
@@ -698,62 +702,318 @@ ipcMain.on('peca-fechar', event => {
 });
 ipcMain.on('peca-abrir', event => {
   if (!janelaPeca || janelaPeca.isDestroyed() || event.sender !== janelaPeca.webContents) return;
-  if (dadosPeca && /^https:\/\/poe2db\.tw\/(br|us)\/[A-Za-z0-9_]+$/.test(dadosPeca.url || '')) shell.openExternal(dadosPeca.url);
+  mostrarPool();
 });
+function fecharPool() {
+  const w = janelaPool;
+  janelaPool = null;
+  if (w && !w.isDestroyed()) w.destroy();
+}
+function limitesPool() {
+  const ponto = screen.getCursorScreenPoint();
+  const area = screen.getDisplayNearestPoint(ponto).workArea;
+  const width = Math.min(1360, area.width - 48);
+  const height = Math.min(1040, area.height - 48);
+  let x = ponto.x + 20;
+  let y = ponto.y + 20;
+  if (x + width > area.x + area.width) x = ponto.x - width - 20;
+  if (y + height > area.y + area.height) y = area.y + area.height - height - 8;
+  if (x < area.x) x = area.x + 8;
+  if (y < area.y) y = area.y + 8;
+  return { x, y, width, height };
+}
+function exibirPool(w) {
+  if (!w || w.isDestroyed()) return;
+  w.setAlwaysOnTop(true, 'screen-saver');
+  w.showInactive();
+  w.moveTop();
+}
+function jsonPool() {
+  return JSON.stringify(dadosPeca || {}).replace(/</g, '\\u003c');
+}
+function empurrarPool() {
+  const w = janelaPool;
+  if (!w || w.isDestroyed()) return;
+  w.webContents.executeJavaScript('window.aplicarPool && window.aplicarPool(' + jsonPool() + ')').catch(() => {});
+}
+function mostrarPool() {
+  if (!dadosPeca) return;
+  fecharPool();
+  const caixa = limitesPool();
+  const w = new BrowserWindow({
+    x: caixa.x, y: caixa.y, width: caixa.width, height: caixa.height,
+    show: false, frame: false, transparent: true, resizable: true, movable: true,
+    minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true,
+    hasShadow: false, autoHideMenuBar: true, title: 'Modificadores da peça — Workbench',
+    webPreferences: { preload: path.join(__dirname, 'preload-pool.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  janelaPool = w;
+  w.setMinimumSize(780, 680);
+  w.setAlwaysOnTop(true, 'screen-saver');
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.on('closed', () => { if (janelaPool === w) janelaPool = null; });
+  w.once('ready-to-show', () => exibirPool(w));
+  w.webContents.on('did-finish-load', () => {
+    empurrarPool();
+    exibirPool(w);
+  });
+  w.loadFile(path.join(__dirname, 'renderer', 'craft-pool.html'));
+}
+function teclasDaCopiaAvancada() {
+  const padrao = { extra: 18, mod: 0 };
+  const documentos = app.getPath('documents');
+  const casa = app.getPath('home');
+  const arquivos = [
+    path.join(documentos, 'My Games', 'Path of Exile 2', 'poe2_production_Config.ini'),
+    path.join(casa, 'Documents', 'My Games', 'Path of Exile 2', 'poe2_production_Config.ini'),
+    path.join(casa, 'Documentos', 'My Games', 'Path of Exile 2', 'poe2_production_Config.ini'),
+    path.join(casa, 'OneDrive', 'Documents', 'My Games', 'Path of Exile 2', 'poe2_production_Config.ini'),
+    path.join(casa, 'OneDrive', 'Documentos', 'My Games', 'Path of Exile 2', 'poe2_production_Config.ini')
+  ];
+  for (const arquivo of arquivos) {
+    try {
+      const texto = fs.readFileSync(arquivo, 'utf8');
+      const m = texto.match(/^\s*show_advanced_item_descriptions\s*=\s*(\d+)(?:\s+(\d+))?\s*$/mi);
+      if (!m) continue;
+      const extra = Number(m[1]) || 18;
+      const codigo = Number(m[2] || 0);
+      const mod = codigo === 1 ? 16 : codigo === 2 ? 17 : codigo === 3 ? 18 : 0;
+      return { extra, mod };
+    } catch (e) { /* tenta o próximo caminho */ }
+  }
+  return padrao;
+}
+function atualizarPool() {
+  const w = janelaPool;
+  if (!w || w.isDestroyed()) {
+    mostrarPool();
+    return;
+  }
+  w.webContents.send('pool-atualizado');
+  empurrarPool();
+  exibirPool(w);
+}
+ipcMain.handle('dados-pool', () => dadosPeca);
+ipcMain.on('pool-pronto', event => {
+  const w = janelaPool;
+  if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
+  exibirPool(w);
+});
+ipcMain.on('pool-fechar', event => {
+  if (janelaPool && !janelaPool.isDestroyed() && event.sender === janelaPool.webContents) fecharPool();
+});
+ipcMain.on('pool-redimensionar', (event, largura, altura) => {
+  const w = janelaPool;
+  if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
+  const caixa = w.getBounds();
+  const area = screen.getDisplayMatching(caixa).workArea;
+  const width = Math.max(780, Math.min(Math.round(Number(largura) || caixa.width), area.width - 16));
+  const height = Math.max(680, Math.min(Math.round(Number(altura) || caixa.height), area.height - 16));
+  w.setBounds({ x: caixa.x, y: caixa.y, width, height });
+});
+ipcMain.handle('abrir-pool-site', async event => {
+  if (!janelaPool || janelaPool.isDestroyed() || event.sender !== janelaPool.webContents) return { ok: false };
+  const url = String((dadosPeca && dadosPeca.url) || '');
+  if (!/^https:\/\/poe2db\.tw\/(?:br|us)\/[A-Za-z0-9_]+(?:#ModifiersCalc)?$/.test(url)) return { ok: false };
+  await shell.openExternal(url);
+  return { ok: true, url };
+});
+ipcMain.handle('abrir-pool', () => { mostrarPool(); return { ok: !!(dadosPeca && dadosPeca.pool) }; });
 
 const SCRIPT_COPIA = [
+  '[Console]::InputEncoding = [System.Text.Encoding]::UTF8',
+  '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
   'Add-Type @"',
   'using System;',
+  'using System.Diagnostics;',
   'using System.Runtime.InteropServices;',
   'public class EncalheTeclas {',
+  '  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }',
   '  [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);',
   '  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);',
   '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
   '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);',
+  '  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT lpPoint);',
+  '  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);',
+  '  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);',
+  '  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);',
+  '  [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hWnd);',
+  '  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);',
+  '  [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();',
+  '  public static string NomeProcesso(IntPtr hwnd) {',
+  '    uint pid;',
+  '    GetWindowThreadProcessId(hwnd, out pid);',
+  '    try { return Process.GetProcessById((int)pid).ProcessName; } catch { return ""; }',
+  '  }',
+  '  public static void Focar(IntPtr hwnd) {',
+  '    if (hwnd == IntPtr.Zero) return;',
+  '    IntPtr frente = GetForegroundWindow();',
+  '    uint pid;',
+  '    uint tidFrente = frente == IntPtr.Zero ? 0 : GetWindowThreadProcessId(frente, out pid);',
+  '    uint tidAlvo = GetWindowThreadProcessId(hwnd, out pid);',
+  '    uint tidAtual = GetCurrentThreadId();',
+  '    if (tidFrente != 0) AttachThreadInput(tidAtual, tidFrente, true);',
+  '    if (tidAlvo != 0) AttachThreadInput(tidAtual, tidAlvo, true);',
+  '    BringWindowToTop(hwnd);',
+  '    SetForegroundWindow(hwnd);',
+  '    if (tidAlvo != 0) AttachThreadInput(tidAtual, tidAlvo, false);',
+  '    if (tidFrente != 0) AttachThreadInput(tidAtual, tidFrente, false);',
+  '  }',
   '}',
   '"@',
   'function Solta([int]$vk) { return ([EncalheTeclas]::GetAsyncKeyState($vk) -band 0x8000) -eq 0 }',
-  '$limite = [Diagnostics.Stopwatch]::StartNew()',
-  'while ($limite.ElapsedMilliseconds -lt 1500 -and -not ((Solta 0x10) -and (Solta 0x11) -and (Solta 0x12))) { Start-Sleep -Milliseconds 30 }',
-  '$hwnd = [EncalheTeclas]::GetForegroundWindow()',
-  '$pidJogo = 0',
-  '[void][EncalheTeclas]::GetWindowThreadProcessId($hwnd, [ref]$pidJogo)',
-  '$nome = ""',
-  'try { $nome = (Get-Process -Id $pidJogo -ErrorAction Stop).ProcessName } catch {}',
-  'if ($nome -notmatch "^PathOfExile") { Write-Output "JOGO_AUSENTE"; exit 0 }',
-  '[EncalheTeclas]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)',
-  '[EncalheTeclas]::keybd_event(0x43, 0, 0, [UIntPtr]::Zero)',
-  '[EncalheTeclas]::keybd_event(0x43, 0, 2, [UIntPtr]::Zero)',
-  '[EncalheTeclas]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)',
-  'Write-Output "OK"'
+  'function Copiar-Peca([int]$vkExtra, [int]$vkMod) {',
+  '  $limite = [Diagnostics.Stopwatch]::StartNew()',
+  '  while ($limite.ElapsedMilliseconds -lt 2500 -and -not ((Solta 0x10) -and (Solta 0x11) -and (Solta 0x12) -and ($vkExtra -le 0 -or (Solta $vkExtra)) -and ($vkMod -le 0 -or (Solta $vkMod)))) { Start-Sleep -Milliseconds 20 }',
+  '  Start-Sleep -Milliseconds 40',
+  '  $hwndJogo = [IntPtr]::Zero',
+  '  $pt = New-Object "EncalheTeclas+POINT"',
+  '  if ([EncalheTeclas]::GetCursorPos([ref]$pt)) {',
+  '    $sob = [EncalheTeclas]::WindowFromPoint($pt)',
+  '    if ($sob -ne [IntPtr]::Zero) {',
+  '      $raiz = [EncalheTeclas]::GetAncestor($sob, 2)',
+  '      if ($raiz -eq [IntPtr]::Zero) { $raiz = $sob }',
+  '      if ([EncalheTeclas]::NomeProcesso($raiz) -match "^PathOfExile") { $hwndJogo = $raiz }',
+  '    }',
+  '  }',
+  '  if ($hwndJogo -eq [IntPtr]::Zero) {',
+  '    $proc = Get-Process | Where-Object { $_.ProcessName -match "^PathOfExile" -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1',
+  '    if ($proc) { $hwndJogo = $proc.MainWindowHandle }',
+  '  }',
+  '  if ($hwndJogo -eq [IntPtr]::Zero) { return "JOGO_AUSENTE" }',
+  '  [EncalheTeclas]::Focar($hwndJogo)',
+  '  Start-Sleep -Milliseconds 80',
+  '  if ($vkMod -gt 0 -and $vkMod -ne 0x11) { [EncalheTeclas]::keybd_event([byte]$vkMod, 0, 0, [UIntPtr]::Zero) }',
+  '  [EncalheTeclas]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)',
+  '  if ($vkExtra -gt 0 -and $vkExtra -ne 0x11) { [EncalheTeclas]::keybd_event([byte]$vkExtra, 0, 0, [UIntPtr]::Zero) }',
+  '  [EncalheTeclas]::keybd_event(0x43, 0, 0, [UIntPtr]::Zero)',
+  '  [EncalheTeclas]::keybd_event(0x43, 0, 2, [UIntPtr]::Zero)',
+  '  if ($vkExtra -gt 0 -and $vkExtra -ne 0x11) { [EncalheTeclas]::keybd_event([byte]$vkExtra, 0, 2, [UIntPtr]::Zero) }',
+  '  [EncalheTeclas]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)',
+  '  if ($vkMod -gt 0 -and $vkMod -ne 0x11) { [EncalheTeclas]::keybd_event([byte]$vkMod, 0, 2, [UIntPtr]::Zero) }',
+  '  return "OK"',
+  '}',
+  '[Console]::WriteLine("PRONTO")',
+  '[Console]::Out.Flush()',
+  'while ($true) {',
+  '  $linha = [Console]::In.ReadLine()',
+  '  if ($null -eq $linha -or $linha -eq "SAIR") { break }',
+  '  if ($linha -match "^COPIAR(?:\\s+(\\d+))?(?:\\s+(\\d+))?$") {',
+  '    $vkExtra = 0',
+  '    $vkMod = 0',
+  '    if ($Matches[1]) { $vkExtra = [int]$Matches[1] }',
+  '    if ($Matches[2]) { $vkMod = [int]$Matches[2] }',
+  '    [Console]::WriteLine((Copiar-Peca $vkExtra $vkMod))',
+  '    [Console]::Out.Flush()',
+  '  }',
+  '}'
 ].join('\r\n');
 function arquivoScriptCopia() { return path.join(app.getPath('userData'), 'copiar-peca.ps1'); }
-function powershellArquivo(arquivo) {
-  return new Promise((resolve, reject) => {
-    const p = spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', arquivo],
-      { windowsHide: true });
-    let saida = '', erro = '';
-    p.stdout.on('data', d => { saida += d; });
-    p.stderr.on('data', d => { erro += d; });
-    p.once('error', reject);
-    p.once('exit', codigo => codigo === 0 ? resolve(saida.trim()) : reject(new Error(erro || saida || 'comando falhou')));
+function caminhoPowershell() {
+  return path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+}
+let ajudanteCopia = null;
+let prontoCopia = null;
+let esperaCopia = null;
+let bufferCopia = '';
+function falharEsperaCopia(erro) {
+  if (!esperaCopia) return;
+  const atual = esperaCopia;
+  esperaCopia = null;
+  atual.reject(erro);
+}
+function encerrarAjudanteCopia() {
+  const p = ajudanteCopia;
+  ajudanteCopia = null;
+  prontoCopia = null;
+  bufferCopia = '';
+  falharEsperaCopia(new Error('copia encerrada'));
+  if (!p) return;
+  try { p.stdin.write('SAIR\n'); } catch (e) { /* já fechou */ }
+  try { p.kill(); } catch (e) { /* já fechou */ }
+}
+function iniciarAjudanteCopia() {
+  if (ajudanteCopia && ajudanteCopia.exitCode == null) return prontoCopia;
+  encerrarAjudanteCopia();
+  fs.writeFileSync(arquivoScriptCopia(), SCRIPT_COPIA);
+  const p = spawn(caminhoPowershell(),
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', arquivoScriptCopia()],
+    { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  ajudanteCopia = p;
+  bufferCopia = '';
+  prontoCopia = new Promise((resolve, reject) => {
+    const prazo = setTimeout(() => reject(new Error('copia lenta')), 8000);
+    const concluir = (fn, valor) => { clearTimeout(prazo); fn(valor); };
+    p.stdout.on('data', d => {
+      bufferCopia += d.toString('utf8');
+      let i;
+      while ((i = bufferCopia.indexOf('\n')) >= 0) {
+        const linha = bufferCopia.slice(0, i).replace(/\r$/, '').trim();
+        bufferCopia = bufferCopia.slice(i + 1);
+        if (!linha) continue;
+        if (linha === 'PRONTO') { concluir(resolve); continue; }
+        if (esperaCopia) {
+          const atual = esperaCopia;
+          esperaCopia = null;
+          atual.resolve(linha);
+        }
+      }
+    });
+    p.once('error', e => { concluir(reject, e); falharEsperaCopia(e); });
+    p.once('exit', () => {
+      if (ajudanteCopia === p) ajudanteCopia = null;
+      concluir(reject, new Error('copia encerrou'));
+      falharEsperaCopia(new Error('copia encerrou'));
+    });
   });
+  prontoCopia.catch(() => { /* a próxima cópia tenta de novo */ });
+  return prontoCopia;
+}
+function pedirCopia(avancada) {
+  const teclas = avancada ? teclasDaCopiaAvancada() : { extra: 0, mod: 0 };
+  return iniciarAjudanteCopia().then(() => new Promise((resolve, reject) => {
+    if (!ajudanteCopia || ajudanteCopia.exitCode != null) return reject(new Error('copia ausente'));
+    const prazo = setTimeout(() => {
+      falharEsperaCopia(new Error('copia lenta'));
+      encerrarAjudanteCopia();
+    }, 6000);
+    esperaCopia = {
+      resolve: valor => { clearTimeout(prazo); resolve(valor); },
+      reject: erro => { clearTimeout(prazo); reject(erro); }
+    };
+    ajudanteCopia.stdin.write('COPIAR ' + teclas.extra + ' ' + teclas.mod + '\n');
+  }));
+}
+
+async function esperarItemCopiado(ms) {
+  const fim = Date.now() + ms;
+  while (Date.now() < fim) {
+    const texto = clipboard.readText();
+    if (ItemCopia.ehItemCopiado(texto)) return texto;
+    await sleep(30);
+  }
+  return '';
 }
 
 async function copiarItemSobMouse() {
   const anterior = clipboard.readText();
-  const marca = 'encalhe-peca-' + Date.now();
-  clipboard.writeText(marca);
   try {
-    fs.writeFileSync(arquivoScriptCopia(), SCRIPT_COPIA);
-    const estado = await powershellArquivo(arquivoScriptCopia());
-    if (estado !== 'OK') return { ok: false, motivo: estado === 'JOGO_AUSENTE' ? 'jogo' : 'copia' };
-    const fim = Date.now() + 900;
-    while (Date.now() < fim) {
-      const texto = clipboard.readText();
-      if (ItemCopia.ehItemCopiado(texto)) return { ok: true, texto };
-      await sleep(40);
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      const avancada = tentativa < 2;
+      clipboard.writeText('encalhe-peca-' + Date.now() + '-' + tentativa);
+      let estado = '';
+      try { estado = await pedirCopia(avancada); }
+      catch (e) {
+        encerrarAjudanteCopia();
+        estado = await pedirCopia(avancada);
+      }
+      if (estado === 'JOGO_AUSENTE') return { ok: false, motivo: 'jogo' };
+      if (estado === 'OK') {
+        const texto = await esperarItemCopiado(700);
+        if (texto) return { ok: true, texto };
+      }
+      await sleep(80);
     }
     return { ok: false, motivo: 'copia' };
   } finally {
@@ -774,18 +1034,136 @@ async function paginaDaClasseAoVivo(idioma, slug) {
   paginasClasse.set(url, { em: Date.now(), html: pagina.html });
   return pagina.html;
 }
-async function acharUrlPoe2db(item) {
-  const idioma = item.idioma === 'br' ? 'br' : 'us';
-  if (idioma === 'us') {
-    const busca = await baixarPagina('https://poe2db.tw/us/search?q=' + encodeURIComponent(item.busca));
-    const m = String(busca.url || '').match(/^https:\/\/poe2db\.tw\/us\/([A-Za-z0-9_]+)$/);
-    if (m && m[1] !== 'search') return ItemCopia.urlDaPeca('us', m[1]);
+function slugDeNome(nome) {
+  return String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+async function paginaPoe2dbExiste(url) {
+  try {
+    const res = await net.fetch(url, { headers: { 'User-Agent': UA } });
+    return res.ok;
+  } catch (e) {
+    return false;
   }
-  const pagina = ItemCopia.paginaDaClasse(item.classe);
-  if (!pagina) return '';
-  const html = await paginaDaClasseAoVivo(idioma, pagina);
-  const hit = ItemCopia.acharNaPagina(html, item);
-  return hit ? ItemCopia.urlDaPeca(idioma, hit.slug) : '';
+}
+function urlPoe2dbDaPeca(url, classe) {
+  const m = String(url || '').match(/^https:\/\/poe2db\.tw\/(?:br|us)\/([A-Za-z0-9_]+)$/);
+  if (!m || m[1] === 'search') return '';
+  const pagina = ItemCopia.paginaDaClasse(classe);
+  if (pagina && m[1] === pagina) return '';
+  const attrs = ['_str', '_dex', '_int', '_str_dex', '_str_int', '_dex_int', '_str_dex_int'];
+  if (pagina && attrs.some(sufixo => m[1] === pagina + sufixo)) return '';
+  return m[0];
+}
+async function acharUrlPoe2db(item) {
+  if (!item) return '';
+  const idiomas = item.idioma === 'us' ? ['us', 'br'] : ['br', 'us'];
+  const slug = slugDeNome(item.busca);
+  for (const idioma of idiomas) {
+    if (slug) {
+      const direta = ItemCopia.urlDaPeca(idioma, slug);
+      if (direta && urlPoe2dbDaPeca(direta, item.classe) && await paginaPoe2dbExiste(direta)) return direta;
+    }
+    try {
+      const busca = await baixarPagina('https://poe2db.tw/' + idioma + '/search?q=' + encodeURIComponent(item.busca));
+      const achada = urlPoe2dbDaPeca(busca.url, item.classe);
+      if (achada) return achada;
+    } catch (e) { /* tenta a página da classe */ }
+    const pagina = ItemCopia.paginaDaClasse(item.classe);
+    if (!pagina) continue;
+    try {
+      const html = await paginaDaClasseAoVivo(idioma, pagina);
+      const hit = ItemCopia.acharNaPagina(html, item);
+      if (hit) return ItemCopia.urlDaPeca(idioma, hit.slug);
+    } catch (e) { /* tenta o outro idioma */ }
+  }
+  return '';
+}
+async function paginaTiers(peca, idioma) {
+  const id = TiersAoVivo.pecaPorId(String(peca || '')).id;
+  const lang = idioma === 'us' ? 'us' : 'br';
+  const url = TiersAoVivo.urlDaPeca(id, lang);
+  const hit = paginasTiers.get(url);
+  if (hit && Date.now() - hit.em < 30 * 60 * 1000) return { ok: true, url, html: hit.html, peca: id };
+  try {
+    const pagina = await baixarPagina(url);
+    paginasTiers.set(url, { em: Date.now(), html: pagina.html });
+    return { ok: true, url, html: pagina.html, peca: id };
+  } catch (e) {
+    return { ok: false, url, html: '', peca: id };
+  }
+}
+async function paginaPoolDoItem(item) {
+  const idiomas = item && item.idioma === 'us' ? ['us', 'br'] : ['br', 'us'];
+  const slugs = ItemCopia.slugsDoPool(item);
+  for (const idioma of idiomas) {
+    for (const slug of slugs) {
+      try {
+        const html = await paginaDaClasseAoVivo(idioma, slug);
+        const pool = TiersAoVivo.poolDaPagina(html, item && item.nivel);
+        if (TiersAoVivo.poolTemConteudo(pool)) {
+          const base = 'https://poe2db.tw/' + idioma + '/' + slug;
+          const url = /id="ModifiersCalc"/.test(html) ? base + '#ModifiersCalc' : base;
+          return { ok: true, html, pool, slug, idioma, url };
+        }
+      } catch (e) { /* tenta a próxima página */ }
+    }
+  }
+  return { ok: false, html: '', pool: { prefixos: [], sufixos: [], grupos: [] }, slug: '', idioma: idiomas[0], url: '' };
+}
+async function analisarMods(item, linhas) {
+  const peca = TiersAoVivo.pecaDoItem(item);
+  const pagina = await paginaPoolDoItem(item);
+  let faixas = TiersAoVivo.faixasDoPool(pagina.pool);
+  if (!faixas.length && peca) {
+    const tiers = await paginaTiers(peca, item && item.idioma);
+    if (tiers.ok) faixas = TiersAoVivo.parsePagina(tiers.html);
+  }
+  const mods = (linhas || []).map(linha => {
+    const texto = typeof linha === 'string' ? linha : String((linha && linha.texto) || '');
+    const tipo = typeof linha === 'string' ? '' : String((linha && linha.tipo) || '');
+    const implicito = tipo === 'implicit' || tipo === 'implicito';
+    const dica = typeof linha === 'string' ? null : linha;
+    let tier = implicito ? null : (TiersAoVivo.poolTemConteudo(pagina.pool)
+      ? TiersAoVivo.consultarNoPool(texto, pagina.pool, dica)
+      : (!faixas.length ? null : TiersAoVivo.consultar(texto, faixas, dica)));
+    if (!implicito && dica && dica.qualidadeJogo) {
+      tier = Object.assign({}, tier || {}, {
+        tier: dica.qualidadeJogo,
+        doJogo: true,
+        total: tier && tier.total ? tier.total : dica.qualidadeJogo,
+        valor: tier && tier.valor != null ? tier.valor : TiersAoVivo.valorDoTexto(texto),
+        min: dica.faixaMin != null ? dica.faixaMin : (tier && tier.min),
+        max: dica.faixaMax != null ? dica.faixaMax : (tier && tier.max)
+      });
+    }
+    return {
+      texto,
+      tipo,
+      implicito,
+      lado: dica && dica.lado ? dica.lado : '',
+      afixo: dica && dica.afixo ? dica.afixo : '',
+      tier
+    };
+  }).filter(m => m.texto);
+  return {
+    peca: peca || '',
+    mods,
+    pool: TiersAoVivo.marcarPool(pagina.pool, mods),
+    url: pagina.url || ''
+  };
+}
+function itemDoAnuncio(item) {
+  const unico = item.frameType === 3 || item.raridade === 'Unique';
+  const magico = item.frameType === 1 || item.raridade === 'Magic';
+  const raro = item.frameType === 2 || item.raridade === 'Rare';
+  return {
+    idioma: 'br',
+    classe: item.classe || '',
+    raridade: unico ? 'unico' : magico ? 'magico' : raro ? 'raro' : 'normal',
+    nome: item.nome || '',
+    base: item.base || item.tipo || '',
+    busca: unico ? (item.nome || item.base) : (item.base || item.tipo || item.nome)
+  };
 }
 
 async function buscarPecaSobMouse() {
@@ -795,10 +1173,8 @@ async function buscarPecaSobMouse() {
     const copia = await copiarItemSobMouse();
     if (!copia.ok) {
       mostrarPeca({
-        titulo: copia.motivo === 'jogo' ? 'Deixe o jogo na frente' : 'Não achei a peça',
-        texto: copia.motivo === 'jogo'
-          ? 'Passe o mouse na peça, com o Path of Exile 2 na frente, e aperte ' + textoAtalho(atalhosSalvos().peca) + '.'
-          : 'Passe o mouse em cima da peça e aperte ' + textoAtalho(atalhosSalvos().peca) + ' de novo.',
+        titulo: 'Não achei a peça',
+        texto: 'Passe o mouse na peça e aperte ' + textoAtalho(atalhosSalvos().peca) + ' de novo.',
         url: ''
       });
       return;
@@ -809,27 +1185,29 @@ async function buscarPecaSobMouse() {
       mostrarPeca({ titulo: 'Não li a peça', texto: 'O texto copiado não parece um item do jogo. Passe o mouse na peça e tente de novo.', url: '' });
       return;
     }
-    let url = '';
-    try { url = await acharUrlPoe2db(item); } catch (e) { url = ''; }
     const nome = item.raridade === 'unico' ? item.nome : item.base;
-    if (!url) {
-      mostrarPeca({
-        titulo: nome,
-        texto: 'Li a peça' + (item.nivel ? ', nível ' + item.nivel : '') + '. A página dela no poe2db não abriu agora.',
-        url: '',
-        item
-      });
-      return;
-    }
-    await shell.openExternal(url);
-    mostrarPeca({
+    dadosPeca = {
       titulo: nome,
-      texto: (item.classe || 'Peça') + (item.nivel ? ' · nível ' + item.nivel : '') + '. Abri a página no poe2db.',
-      url,
-      item
-    });
+      texto: 'Lendo os modificadores desta peça.',
+      item,
+      mods: [],
+      pool: { prefixos: [], sufixos: [], grupos: [] },
+      url: ''
+    };
+    mostrarPool();
+    const analise = await analisarMods(item, ItemCopia.modsDoTexto(copia.texto));
+    const pecaId = TiersAoVivo.pecaDoItem(item);
+    const classePt = pecaId ? TiersAoVivo.pecaPorId(pecaId).label : (item.classe || 'Peça');
+    const texto = classePt + (item.nivel ? ' · nível ' + item.nivel : '') +
+      (item.encaixes ? ' · encaixes ' + item.encaixes : '');
+    dadosPeca = { titulo: nome, texto, item, mods: analise.mods, pool: analise.pool, url: analise.url || '' };
+    if (TiersAoVivo.poolTemConteudo(analise.pool)) atualizarPool();
+    else {
+      fecharPool();
+      mostrarPeca(dadosPeca);
+    }
   } catch (e) {
-    mostrarPeca({ titulo: 'Não consegui buscar a peça', texto: 'Passe o mouse na peça, com o jogo na frente, e aperte ' + textoAtalho(atalhosSalvos().peca) + ' de novo.', url: '' });
+    mostrarPeca({ titulo: 'Não consegui buscar a peça', texto: 'Passe o mouse na peça e aperte ' + textoAtalho(atalhosSalvos().peca) + ' de novo.', url: '' });
   } finally {
     buscandoPeca = false;
   }
@@ -838,9 +1216,7 @@ function registrarAtalhos() {
   globalShortcut.unregisterAll();
   const atalhos = atalhosSalvos();
   estadoAtalhos = {
-    peca: globalShortcut.register(atalhos.peca, () => { buscarPecaSobMouse(); }),
-    print: globalShortcut.register(atalhos.print, () => { iniciarPrint(); }),
-    repetir: globalShortcut.register(atalhos.repetir, () => { repetirPrint(); })
+    peca: globalShortcut.register(atalhos.peca, () => { buscarPecaSobMouse(); })
   };
   const ocupados = Object.keys(estadoAtalhos).filter(chave => !estadoAtalhos[chave]).map(chave => textoAtalho(atalhos[chave]));
   avisarAtalhos();
@@ -879,180 +1255,24 @@ ipcMain.handle('definir-atalho', (_event, qual, acelerador) => {
 });
 ipcMain.handle('buscar-peca', async () => { await buscarPecaSobMouse(); return dadosPeca; });
 ipcMain.handle('abrir-peca', async () => {
-  if (dadosPeca && /^https:\/\/poe2db\.tw\/(br|us)\/[A-Za-z0-9_]+$/.test(dadosPeca.url || '')) {
-    await shell.openExternal(dadosPeca.url);
-    return { ok: true };
-  }
-  return { ok: false };
+  mostrarPool();
+  return { ok: !!(dadosPeca && dadosPeca.pool) };
 });
 
-// ---- Print das opções: o atalho seleciona a área, lê e mostra o ranking ----
-let janelaSelecao = null;
-let janelaPrint = null;
-let dadosPrint = null;
-let regiaoPrint = null;
-let pecaPrint = 'joia';
-let capturandoPrint = false;
-const paginasTiers = new Map();
 
-function fecharSelecao() {
-  const w = janelaSelecao;
-  janelaSelecao = null;
-  if (w && !w.isDestroyed()) w.destroy();
-}
-function fecharPrint() {
-  const w = janelaPrint;
-  janelaPrint = null;
-  if (w && !w.isDestroyed()) w.destroy();
-}
-function ocrPaths() {
-  const candidatos = [];
-  if (app.isPackaged) candidatos.push(path.join(process.resourcesPath, 'app.asar.unpacked', 'renderer', 'ocr'));
-  candidatos.push(path.join(__dirname, 'renderer', 'ocr'));
-  const dir = candidatos.find(d => fs.existsSync(path.join(d, 'worker.min.js'))) || candidatos[candidatos.length - 1];
-  return {
-    workerPath: pathToFileURL(path.join(dir, 'worker.min.js')).href,
-    corePath: pathToFileURL(dir).href + '/',
-    langPath: pathToFileURL(path.join(dir, 'lang')).href
-  };
-}
-function mostrarPrint(imagem) {
-  const peca = TiersAoVivo.pecaDoItem(ultimoItem) || pecaPrint || 'joia';
-  pecaPrint = peca;
-  dadosPrint = { imagem: imagem || '', peca, atalho: textoAtalho(atalhosSalvos().print) };
-  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-  if (janelaPrint && !janelaPrint.isDestroyed()) {
-    janelaPrint.webContents.send('craft-print-imagem', dadosPrint);
-    janelaPrint.showInactive();
-    return;
-  }
-  const w = new BrowserWindow({
-    x: area.x + area.width - 456, y: area.y + 48, width: 440, height: 560,
-    show: false, frame: false, transparent: true, resizable: true,
-    minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true,
-    hasShadow: false, title: 'Opções do craft — Workbench',
-    webPreferences: { preload: path.join(__dirname, 'preload-craft.js'), contextIsolation: true, nodeIntegration: false }
-  });
-  janelaPrint = w;
-  w.setAlwaysOnTop(true, 'screen-saver');
-  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  w.webContents.on('will-navigate', e => e.preventDefault());
-  w.on('closed', () => { if (janelaPrint === w) janelaPrint = null; });
-  w.loadFile(path.join(__dirname, 'renderer', 'craft-print.html'));
-}
-function iniciarPrint() {
-  if (janelaSelecao && !janelaSelecao.isDestroyed()) { fecharSelecao(); return; }
-  fecharPrint();
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const w = new BrowserWindow({
-    x: display.bounds.x, y: display.bounds.y, width: display.bounds.width, height: display.bounds.height,
-    frame: false, transparent: true, alwaysOnTop: true, resizable: false, movable: false,
-    skipTaskbar: true, hasShadow: false, fullscreenable: false,
-    webPreferences: { preload: path.join(__dirname, 'preload-selecao.js'), contextIsolation: true, nodeIntegration: false }
-  });
-  janelaSelecao = w;
-  w.setAlwaysOnTop(true, 'screen-saver');
-  w.loadFile(path.join(__dirname, 'renderer', 'selecao.html'));
-  w.on('closed', () => { if (janelaSelecao === w) janelaSelecao = null; });
-  w.focus();
-}
-function repetirPrint() {
-  if (!regiaoPrint) { iniciarPrint(); return; }
-  capturarRegiao(regiaoPrint);
-}
-async function capturarRegiao(regiao) {
-  if (capturandoPrint) return;
-  capturandoPrint = true;
-  const principalVisivel = !!(janelaPrincipal && !janelaPrincipal.isDestroyed() && janelaPrincipal.isVisible());
-  if (principalVisivel) janelaPrincipal.hide();
-  await sleep(220);
-  let imagem = '';
+
+ipcMain.handle('ler-craft-sessao', () => ({ peca: dadosPeca }));
+ipcMain.handle('abrir-poe2db-anuncio', async (_event, item) => {
+  if (!item || typeof item !== 'object') return { ok: false };
   try {
-    const display = screen.getDisplayMatching(regiao);
-    const escala = display.scaleFactor || 1;
-    const fontes = await desktopCapturer.getSources({
-      types: ['screen'],
-      thumbnailSize: {
-        width: Math.round(display.size.width * escala),
-        height: Math.round(display.size.height * escala)
-      }
-    });
-    const fonte = fontes.find(s => String(s.display_id) === String(display.id)) || fontes[0];
-    if (fonte && !fonte.thumbnail.isEmpty()) {
-      const thumb = fonte.thumbnail;
-      const size = thumb.getSize();
-      const corte = {
-        x: Math.max(0, Math.min(size.width - 1, Math.round((regiao.x - display.bounds.x) * escala))),
-        y: Math.max(0, Math.min(size.height - 1, Math.round((regiao.y - display.bounds.y) * escala))),
-        width: Math.max(1, Math.round(regiao.width * escala)),
-        height: Math.max(1, Math.round(regiao.height * escala))
-      };
-      corte.width = Math.min(corte.width, size.width - corte.x);
-      corte.height = Math.min(corte.height, size.height - corte.y);
-      imagem = thumb.crop(corte).toDataURL();
-    }
-  } catch (e) { imagem = ''; }
-  if (principalVisivel && janelaPrincipal && !janelaPrincipal.isDestroyed()) janelaPrincipal.show();
-  mostrarPrint(imagem);
-  capturandoPrint = false;
-}
-ipcMain.on('selecao-pronta', (event, rect) => {
-  if (!janelaSelecao || janelaSelecao.isDestroyed() || event.sender !== janelaSelecao.webContents) return;
-  const bounds = janelaSelecao.getBounds();
-  const r = rect || {};
-  const regiao = {
-    x: Math.round(bounds.x + (Number(r.x) || 0)),
-    y: Math.round(bounds.y + (Number(r.y) || 0)),
-    width: Math.round(Number(r.width) || 0),
-    height: Math.round(Number(r.height) || 0)
-  };
-  if (regiao.width < 60 || regiao.height < 40) return;
-  regiaoPrint = regiao;
-  fecharSelecao();
-  setTimeout(() => capturarRegiao(regiao), 280);
-});
-ipcMain.on('selecao-cancelar', event => {
-  if (!janelaSelecao || janelaSelecao.isDestroyed() || event.sender !== janelaSelecao.webContents) return;
-  fecharSelecao();
-});
-ipcMain.handle('dados-craft-print', () => dadosPrint);
-ipcMain.handle('ocr-paths', () => ocrPaths());
-ipcMain.handle('pagina-tiers', async (_event, peca) => {
-  const id = TiersAoVivo.pecaPorId(String(peca || '')).id;
-  pecaPrint = id;
-  const idioma = ultimoItem && ultimoItem.idioma === 'us' ? 'us' : 'br';
-  const url = TiersAoVivo.urlDaPeca(id, idioma);
-  const hit = paginasTiers.get(url);
-  if (hit && Date.now() - hit.em < 30 * 60 * 1000) return { ok: true, url, html: hit.html };
-  try {
-    const pagina = await baixarPagina(url);
-    paginasTiers.set(url, { em: Date.now(), html: pagina.html });
-    return { ok: true, url, html: pagina.html };
+    const url = await acharUrlPoe2db(itemDoAnuncio(item));
+    if (!url) return { ok: false };
+    await shell.openExternal(url);
+    return { ok: true, url };
   } catch (e) {
-    return { ok: false, url, html: '' };
+    return { ok: false };
   }
 });
-ipcMain.on('craft-print-pronto', (event, altura) => {
-  const w = janelaPrint;
-  if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
-  const area = screen.getDisplayMatching(w.getBounds()).workArea;
-  const h = Math.min(Math.max(Math.ceil(Number(altura) || 280), 220), Math.min(720, area.height - 24));
-  w.setBounds({ x: area.x + area.width - 456, y: area.y + 48, width: 440, height: h });
-  w.showInactive();
-});
-ipcMain.on('craft-print-fechar', event => {
-  if (janelaPrint && !janelaPrint.isDestroyed() && event.sender === janelaPrint.webContents) fecharPrint();
-});
-ipcMain.on('craft-print-abrir', (event, url) => {
-  if (!janelaPrint || janelaPrint.isDestroyed() || event.sender !== janelaPrint.webContents) return;
-  if (/^https:\/\/poe2db\.tw\/(br|us)\/[A-Za-z0-9_]+$/.test(String(url || ''))) shell.openExternal(url);
-});
-ipcMain.on('craft-print-peca', (event, peca) => {
-  if (!janelaPrint || janelaPrint.isDestroyed() || event.sender !== janelaPrint.webContents) return;
-  pecaPrint = TiersAoVivo.pecaPorId(String(peca || '')).id;
-});
-ipcMain.handle('iniciar-print', () => { iniciarPrint(); return { ok: true }; });
-ipcMain.handle('repetir-print', () => { repetirPrint(); return { ok: true }; });
 
 ipcMain.handle('sair-da-conta', async () => {
   // Apaga o nome salvo e a sessão de login guardada no app.

@@ -84,7 +84,9 @@
   function parseItem(texto) {
     if (!ehItemCopiado(texto)) return null;
     const linhas = String(texto).replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    let classe = '', raridade = '', nivel = null;
+    let classe = '', raridade = '', nivel = null, encaixes = '';
+    let forca = false, destreza = false, inteligencia = false;
+    let armadura = false, evasao = false, escudo = false;
     const nomes = [];
     let lendoNomes = false;
     let nomesFechados = false;
@@ -95,6 +97,14 @@
       if (r) { raridade = r; lendoNomes = true; continue; }
       const nv = linha.match(/^(?:Item Level|Nível do Item):\s*(\d+)/i);
       if (nv) nivel = Number(nv[1]);
+      const sx = linha.match(/^(?:Sockets|Encaixes):\s*(.+)$/i);
+      if (sx) encaixes = sx[1].trim();
+      if (/^(?:Str|For|Strength):\s*\d+/i.test(linha)) forca = true;
+      if (/^(?:Dex|Des|Dexterity):\s*\d+/i.test(linha)) destreza = true;
+      if (/^(?:Int|Intelligence):\s*\d+/i.test(linha)) inteligencia = true;
+      if (/^(?:Armour|Armadura):\s*\d+/i.test(linha)) armadura = true;
+      if (/^(?:Evasion(?: Rating)?|Evasão):\s*\d+/i.test(linha)) evasao = true;
+      if (/^(?:Energy Shield|Escudo de Energia):\s*\d+/i.test(linha)) escudo = true;
       if (!lendoNomes || nomesFechados) continue;
       if (linha.startsWith('--------')) { nomesFechados = true; continue; }
       nomes.push(linha);
@@ -110,12 +120,111 @@
       nome,
       base,
       nivel,
+      encaixes,
+      forca, destreza, inteligencia,
+      armadura, evasao, escudo,
       busca: chave === 'unico' ? nome : base
     };
   }
 
+  function faixaDoTextoMod(texto) {
+    const m = String(texto || '').match(/\((\d+(?:[.,]\d+)?)\s*[—–-]\s*(\d+(?:[.,]\d+)?)\)/);
+    if (!m) return { min: null, max: null };
+    return { min: parseFloat(m[1].replace(',', '.')), max: parseFloat(m[2].replace(',', '.')) };
+  }
+
+  function cabecaDoMod(linha) {
+    if (!linha.startsWith('{') || !linha.endsWith('}')) return null;
+    const corpo = linha.slice(1, -1).trim();
+    const esquerda = corpo.split(/\s+[—–-]\s+/)[0] || corpo;
+    const qualidade = esquerda.match(/\((?:Tier|Nível):\s*(\d+)\)/i);
+    const nome = esquerda.match(/"([^"]*)"/);
+    const n = normalizar(esquerda);
+    let lado = '';
+    if (/\bprefix/.test(n) || n.includes('prefixo')) lado = 'prefixo';
+    else if (/\bsuffix/.test(n) || n.includes('sufixo')) lado = 'sufixo';
+    let tipo = '';
+    if (n.includes('implicit') || n.includes('implicito')) tipo = 'implicit';
+    else if (n.includes('rune') || n.includes('runa') || n.includes('soul core') || n.includes('nucleo')) tipo = 'rune';
+    else if (n.includes('desecrated') || n.includes('profanado')) tipo = 'desecrated';
+    else if (n.includes('fractured') || n.includes('rompido')) tipo = 'fractured';
+    else if (n.includes('crafted') || n.includes('criou')) tipo = 'crafted';
+    else if (n.includes('corrupt') || n.includes('corrupcao')) tipo = 'corrupted';
+    else if (n.includes('enchant') || n.includes('melhoria') || n.includes('encant')) tipo = 'enchant';
+    else if (n.includes('unique') || n.includes('unico')) tipo = 'unique';
+    return {
+      lado,
+      tipo,
+      afixo: nome ? nome[1] : '',
+      qualidadeJogo: qualidade ? Number(qualidade[1]) : null
+    };
+  }
+
+  function modsDoTexto(texto) {
+    if (!ehItemCopiado(texto)) return [];
+    const linhas = String(texto).replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim());
+    let depoisNomes = false;
+    let nomesFechados = false;
+    let cabeca = null;
+    const mods = [];
+    for (const linha of linhas) {
+      if (!linha) continue;
+      if (!nomesFechados) {
+        if (/^(?:Rarity|Raridade):/.test(linha)) depoisNomes = true;
+        else if (depoisNomes && linha.startsWith('--------')) nomesFechados = true;
+        continue;
+      }
+      if (linha.startsWith('--------')) { cabeca = null; continue; }
+      if (linha.startsWith('{')) { cabeca = cabecaDoMod(linha); continue; }
+      if (/^(?:Requirements|Requisitos|Item Level|Nível do Item|Quality|Qualidade|Armour|Armadura|Evasion(?: Rating)?|Evasão|Energy Shield|Escudo de Energia|Runic Ward|Ward|Physical Damage|Dano Físico|Elemental Damage|Dano Elemental|Critical(?: Hit Chance)?|Chance de Crítico|Attacks per Second|Ataques por Segundo|Reload Time|Spirit|Espírito|Sockets|Encaixes|Stack Size|Tamanho da Pilha|Level|Nível|Requires|Requer):/i.test(linha)) continue;
+      if (/^(?:Str|Dex|Int|For|Des|Strength|Dexterity|Intelligence):/i.test(linha)) continue;
+      if (/^(?:Corrupted|Corrompido|Mirrored|Espelhado|Unidentified|Não Identificado|Twice Corrupted)$/i.test(linha)) continue;
+      const marca = linha.match(/\s*\((implicit|enchant|rune|crafted|fractured|desecrated|implícito|encantamento|rúnico)\)\s*$/i);
+      const textoMod = linha.replace(/\s*\((?:implicit|enchant|rune|crafted|fractured|desecrated|implícito|encantamento|rúnico)\)\s*$/i, '').trim();
+      if (!textoMod) continue;
+      const faixa = faixaDoTextoMod(textoMod);
+      mods.push({
+        texto: textoMod,
+        tipo: marca ? normalizar(marca[1]) : ((cabeca && cabeca.tipo) || ''),
+        lado: (cabeca && cabeca.lado) || '',
+        afixo: (cabeca && cabeca.afixo) || '',
+        qualidadeJogo: cabeca && cabeca.qualidadeJogo ? cabeca.qualidadeJogo : null,
+        faixaMin: faixa.min,
+        faixaMax: faixa.max
+      });
+    }
+    return mods;
+  }
+
   function paginaDaClasse(classe) {
     return CLASSES[normalizar(classe)] || '';
+  }
+
+  const CLASSES_COM_ATRIBUTO = {
+    Gloves: 1, Boots: 1, Helmets: 1, Body_Armours: 1
+  };
+
+  function slugsDoPool(item) {
+    const classe = paginaDaClasse(item && item.classe);
+    if (!classe) return [];
+    const saida = [];
+    if (CLASSES_COM_ATRIBUTO[classe]) {
+      const attrs = [];
+      const temReq = !!(item.forca || item.destreza || item.inteligencia);
+      if (temReq) {
+        if (item.forca) attrs.push('str');
+        if (item.destreza) attrs.push('dex');
+        if (item.inteligencia) attrs.push('int');
+      } else {
+        if (item.armadura) attrs.push('str');
+        if (item.evasao) attrs.push('dex');
+        if (item.escudo) attrs.push('int');
+      }
+      if (attrs.length === 3 && classe !== 'Body_Armours') attrs.length = 2;
+      if (attrs.length) saida.push(classe + '_' + attrs.join('_'));
+    }
+    saida.push(classe);
+    return saida;
   }
 
   function entradasDaPagina(html) {
@@ -155,7 +264,7 @@
     return 'https://poe2db.tw/' + lang + '/' + slug;
   }
 
-  const api = { parseItem, ehItemCopiado, idiomaDoTexto, paginaDaClasse, acharNaPagina, urlDaPeca, normalizar };
+  const api = { parseItem, modsDoTexto, ehItemCopiado, idiomaDoTexto, paginaDaClasse, slugsDoPool, acharNaPagina, urlDaPeca, normalizar, cabecaDoMod };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EncalheItem = api;
 })(typeof window !== 'undefined' ? window : globalThis);

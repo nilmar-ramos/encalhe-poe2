@@ -18,7 +18,7 @@
     <strong id="titulo">Peça</strong>
     <p id="texto"></p>
     <div class="acoes">
-      <button type="button" class="principal" id="abrir" hidden>Abrir no poe2db</button>
+      <button type="button" class="principal" id="abrir" hidden>Ver prefixos e sufixos</button>
       <button type="button" id="fechar">Fechar</button>
     </div>
   </div>
@@ -29,7 +29,7 @@
     window.peca.dados().then(d => {
       titulo.textContent = (d && d.titulo) || 'Peça';
       texto.textContent = (d && d.texto) || '';
-      abrir.hidden = !(d && d.url);
+      abrir.hidden = !(d && d.pool && ((d.pool.prefixos && d.pool.prefixos.length) || (d.pool.sufixos && d.pool.sufixos.length)));
       requestAnimationFrame(() => window.peca.pronto(document.getElementById('cartao').offsetHeight + 16));
     });
     abrir.addEventListener('click', () => window.peca.abrir());

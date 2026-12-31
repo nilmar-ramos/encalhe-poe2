@@ -29,15 +29,14 @@ A janela tem uma barra à esquerda com Anúncios, Vendeu / saiu e Craft.
 Fechar a janela deixa o Workbench na bandeja do Windows. Os atalhos
 continuam ativos. Para encerrar o app, clique com o botão direito no
 ícone da bandeja e escolha Sair.
-Em Craft, passe o mouse na peça dentro do jogo e aperte Ctrl+Shift+O.
-O app lê essa peça e abre a página dela no poe2db. O jogo precisa
-estar na frente.
-Para as opções do craft, aperte Ctrl+Shift+E, arraste um retângulo
-sobre as opções e solte. O app lê aquele pedaço e marca a melhor.
-Ctrl+Shift+A repete a última área. Esc cancela a seleção.
-Se outro programa já usa um desses atalhos, abra Craft, clique no
-atalho e aperte outra combinação com Ctrl, Alt ou Shift.
-O jogo precisa estar em janela ou janela sem bordas para o print.
+Em Craft, passe o mouse na peça dentro do jogo e aperte F9.
+O app lê essa peça e abre, por cima do jogo, a janela com os modificadores.
+Ela mostra o que já veio, os prefixos e sufixos, e as outras listas da peça.
+Clique numa linha para ver todas as faixas.
+Arraste o topo dessa janela para mover e puxe o canto para mudar o tamanho. O botão abre esses prefixos e sufixos no poe2db.
+Em cada anúncio, o menu de três pontos tem "Ver no poe2db".
+Se outro programa já usa esse atalho, abra Craft, clique no
+atalho e aperte outra tecla de F1 a F12, ou uma combinação com Ctrl, Alt ou Shift.
 Embaixo dela, o cartão com o nome da conta abre a tela para trocar
 de conta ou de liga, e "Recolher" deixa a barra só com os ícones.
 No início, o login, o nome da conta e a liga ficam no centro.

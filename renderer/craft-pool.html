@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Modificadores da peça</title>
+<link rel="stylesheet" href="tema.css">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:transparent; color:var(--texto); font:16px/1.4 var(--corpo); }
+  * { scrollbar-width:thin; scrollbar-color:var(--borda) transparent; }
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--borda); border-radius:999px; }
+  ::-webkit-scrollbar-thumb:hover { background:var(--borda-viva); }
+  ::-webkit-scrollbar-corner { background:transparent; }
+  #painel { position:relative; margin:8px; height:calc(100% - 16px); display:flex; flex-direction:column; overflow:hidden; background:var(--painel); border:1px solid var(--borda-viva); border-radius:12px; box-shadow:0 12px 28px rgba(0,0,0,.45); }
+  header { display:flex; align-items:flex-start; gap:12px; padding:12px 16px 10px; background:var(--painel-2); border-bottom:1px solid var(--borda); }
+  header .arrastar { flex:1; min-width:0; -webkit-app-region:drag; cursor:move; user-select:none; }
+  h1 { margin:0; font:700 13px/1.2 var(--titulo); color:var(--ouro); letter-spacing:.04em; }
+  #peca { margin:4px 0 0; font:700 26px/1.1 var(--titulo); color:var(--ouro-claro); }
+  #meta { margin:4px 0 0; color:var(--fraco); }
+  #resumo { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { padding:2px 8px; border:1px solid var(--borda); border-radius:999px; color:var(--ouro-claro); font-size:13px; font-weight:700; }
+  header .fechar { -webkit-app-region:no-drag; flex:none; position:relative; z-index:2; }
+  #corpo { min-height:0; flex:1; display:flex; flex-direction:column; gap:10px; padding:10px 16px 16px; }
+  #modsBloco, #poolBloco { min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+  #modsBloco { flex:0 0 auto; max-height:30%; padding-bottom:8px; border-bottom:1px solid var(--linha); }
+  #poolBloco { flex:1 1 auto; padding:0 4px; }
+  #modsTitulo, #poolTitulo { margin:0 0 4px; font:700 15px/1.2 var(--titulo); color:var(--ouro); }
+  #modsAjuda, #poolAjuda { margin:0 0 8px; color:var(--fraco); font-size:13px; }
+  #mods { margin:0; padding:0 2px 0 0; list-style:none; min-height:0; overflow:auto; }
+  #mods li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; align-items:center; padding:7px 0; border-top:1px solid var(--linha); }
+  #mods b { font-weight:700; }
+  .tier { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px; }
+  .selo { padding:1px 7px; border:1px solid var(--borda); border-radius:999px; color:var(--ouro-claro); font-size:12px; font-weight:700; white-space:nowrap; }
+  .selo.melhor { border-color:var(--ok); color:var(--ok); }
+  .selo.baixo { border-color:var(--obs); color:var(--obs); }
+  .selo.base { border-color:var(--borda-viva); color:var(--ouro-claro); }
+  #mods .explica { grid-column:1 / -1; color:var(--fraco); font-size:12px; }
+  #abas { display:flex; flex-wrap:nowrap; gap:8px; margin:0 0 10px; min-width:0; overflow-x:auto; overflow-y:hidden; padding:2px 2px 8px; }
+  #abas button { flex:none; min-height:36px; padding:7px 12px; border:1px solid var(--borda); border-radius:10px; background:var(--painel-2); color:var(--texto); cursor:pointer; font:700 15px/1.2 var(--corpo); white-space:nowrap; }
+  #abas button[aria-selected="true"] { border-color:var(--borda-viva); color:#1a120c; background:var(--ouro-claro); }
+  @media (hover:hover) and (pointer:fine) {
+    #abas button:hover { border-color:var(--borda-viva); color:var(--ouro-claro); }
+    #abas button[aria-selected="true"]:hover { color:#1a120c; background:var(--ouro); }
+  }
+  #busca { width:100%; box-sizing:border-box; margin:2px 0 12px; padding:11px 12px; min-height:42px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.3 var(--corpo); appearance:none; -webkit-appearance:none; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:0; min-height:0; flex:1 1 0; overflow:hidden; }
+  .col { min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+  .col:first-child { padding-right:14px; border-right:1px solid var(--borda); }
+  .col:last-child { padding-left:18px; }
+  .col h2 { margin:0 0 4px; font:700 14px/1.2 var(--titulo); color:var(--ouro); }
+  .lista { min-height:0; flex:1 1 0; overflow:auto; padding-right:14px; scrollbar-gutter:stable; }
+  #listaUnica { min-height:0; flex:1 1 0; overflow:auto; padding-right:14px; scrollbar-gutter:stable; }
+  .acoes { display:flex; justify-content:flex-end; flex:none; margin-top:8px; background:var(--painel); }
+  button.abrir { padding:6px 10px; border:1px solid var(--borda-viva); border-radius:8px; background:var(--brasa-2); color:#fff; cursor:pointer; font-weight:700; }
+  button.abrir[hidden] { display:none; }
+  .fam { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:4px 10px; align-items:center; width:100%; padding:13px 0; border:0; border-top:1px solid var(--linha); background:transparent; color:inherit; text-align:left; cursor:pointer; font:700 17px/1.3 var(--corpo); }
+  .fam.na-peca .nome { color:var(--ouro-claro); }
+  .fam .nome { font-weight:700; }
+  .fam .lado { color:var(--fraco); font-size:14px; font-weight:700; white-space:nowrap; padding-right:4px; }
+  .fam .dica { grid-column:1 / -1; color:var(--fraco); font-size:14px; font-weight:400; }
+  .fam .seta { width:8px; height:8px; margin-top:-3px; border-right:2px solid var(--ouro-claro); border-bottom:2px solid var(--ouro-claro); transform:rotate(45deg); }
+  .fam[aria-expanded="true"] .seta { margin-top:3px; transform:rotate(225deg); }
+  .fam.vazia { display:block; cursor:default; font-weight:400; }
+  .faixas { margin:0 0 12px; padding:2px 0 8px 18px; }
+  .faixaLinha { display:grid; grid-template-columns:auto 1fr; gap:3px 10px; padding:6px 0; border-top:1px solid var(--linha); }
+  .faixaLinha b { color:var(--ouro-claro); font-size:15px; }
+  .faixaLinha span { color:var(--fraco); font-size:15px; }
+  .faixaLinha .desc { grid-column:1 / -1; color:var(--texto); font-size:16px; }
+  .faixaLinha.atual b { color:var(--ok); }
+  button.fechar { padding:6px 10px; border:1px solid var(--borda); border-radius:8px; background:var(--painel); color:var(--texto); cursor:pointer; }
+  #puxar { position:absolute; right:6px; bottom:6px; width:22px; height:22px; cursor:nwse-resize; -webkit-app-region:no-drag; z-index:3; }
+  #puxar::before, #puxar::after { content:""; position:absolute; right:3px; bottom:3px; border-right:2px solid var(--borda-viva); border-bottom:2px solid var(--borda-viva); }
+  #puxar::before { width:12px; height:12px; }
+  #puxar::after { width:7px; height:7px; }
+  .vazio { margin:8px 0 0; color:var(--fraco); }
+  @media (max-width: 800px) {
+    #peca { font-size:22px; }
+  }
+</style>
+</head>
+<body>
+  <div id="painel">
+    <header>
+      <div class="arrastar">
+        <h1>Modificadores da peça</h1>
+        <p id="peca">Peça sob o mouse</p>
+        <p id="meta"></p>
+        <div id="resumo"></div>
+      </div>
+      <button type="button" class="fechar" id="fechar">Fechar</button>
+    </header>
+    <div id="corpo">
+      <div id="modsBloco">
+        <p id="modsTitulo">Nesta peça</p>
+        <p id="modsAjuda">Qualidade 1 é a melhor faixa que a peça pode ter.</p>
+        <ul id="mods"></ul>
+        <p class="vazio" id="modsVazio" hidden>Esta peça ainda não mostrou modificadores.</p>
+      </div>
+      <div id="poolBloco">
+        <p id="poolTitulo">Pode vir neste nível</p>
+        <p id="poolAjuda">Clique numa linha para ver as faixas deste nível.</p>
+        <div id="abas" role="tablist" aria-label="Listas de modificadores"></div>
+        <input id="busca" type="search" placeholder="Filtrar esta lista" autocomplete="off">
+        <div class="cols" id="colsNormais">
+          <div class="col">
+            <h2 id="titPref">Prefixos</h2>
+            <div class="lista" id="prefixos"></div>
+          </div>
+          <div class="col">
+            <h2 id="titSuf">Sufixos</h2>
+            <div class="lista" id="sufixos"></div>
+          </div>
+        </div>
+        <div class="lista" id="listaUnica" hidden></div>
+        <div class="acoes">
+          <button type="button" class="abrir" id="abrirSite" hidden>Abrir no poe2db</button>
+        </div>
+      </div>
+    </div>
+    <div id="puxar" title="Puxe para mudar o tamanho" aria-hidden="true"></div>
+  </div>
+  <script>
+    const escapar = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const peca = document.getElementById('peca');
+    const meta = document.getElementById('meta');
+    const resumo = document.getElementById('resumo');
+    const modsBloco = document.getElementById('modsBloco');
+    const modsEl = document.getElementById('mods');
+    const modsVazio = document.getElementById('modsVazio');
+    const modsAjuda = document.getElementById('modsAjuda');
+    const busca = document.getElementById('busca');
+    const abrirSite = document.getElementById('abrirSite');
+    const prefixosEl = document.getElementById('prefixos');
+    const sufixosEl = document.getElementById('sufixos');
+    const listaUnica = document.getElementById('listaUnica');
+    const colsNormais = document.getElementById('colsNormais');
+    const abasEl = document.getElementById('abas');
+    const poolAjuda = document.getElementById('poolAjuda');
+    const puxar = document.getElementById('puxar');
+    let dados = null;
+    let puxando = null;
+    let abaAtual = '';
+    const abertas = new Set();
+    function limiteLado(item) {
+      if (!item) return 0;
+      if (item.raridade === 'magico') return 1;
+      if (item.raridade === 'raro') return 3;
+      return 0;
+    }
+    function classeSelo(t) {
+      const n = t && (t.tier || 0);
+      const total = t && t.total;
+      if (!n || !total) return '';
+      if (total === 1 || n === 1) return ' melhor';
+      if (n === total) return ' baixo';
+      return '';
+    }
+    function textoSelo(t) {
+      if (!t) return 'Sem qualidade';
+      if (t.semFaixa && !t.doJogo) return 'Sem valor';
+      if (t.fora && !t.doJogo) return 'Fora das faixas';
+      const n = t.tier;
+      const total = t.total;
+      if (n === 1) return 'Qualidade 1 · a melhor';
+      if (total && n === total) return 'Qualidade ' + n + ' · a mais fraca';
+      return 'Qualidade ' + n + (total ? ' de ' + total : '');
+    }
+    function textoTier(t) {
+      if (!t) return '';
+      if (t.min == null || t.max == null) return t.valor != null ? 'Valor ' + t.valor + '.' : '';
+      if (t.min === t.max) return 'Nesta faixa o valor é ' + t.min + '.';
+      return 'Nesta faixa rola de ' + t.min + ' a ' + t.max + '.';
+    }
+    function htmlMod(m) {
+      if (m.implicito) {
+        return '<li><b>' + escapar(m.texto) + '</b><div class="tier"><span class="selo base">Implícito</span></div>' +
+          '<span class="explica">Vem da base e não ocupa prefixo nem sufixo.</span></li>';
+      }
+      const t = m.tier;
+      const lado = m.lado === 'prefixo' ? '<span class="selo base">Prefixo</span>' : m.lado === 'sufixo' ? '<span class="selo base">Sufixo</span>' : '';
+      return '<li><b>' + escapar(m.texto) + '</b><div class="tier">' + lado + '<span class="selo' + classeSelo(t) + '">' +
+        escapar(textoSelo(t)) + '</span></div></li>';
+    }
+    function grupos() {
+      const pool = (dados && dados.pool) || {};
+      if (pool.grupos && pool.grupos.length) return pool.grupos;
+      return [{ id: 'normal', titulo: 'Prefixos e sufixos', ajuda: poolAjuda.textContent, modo: 'colunas', prefixos: pool.prefixos || [], sufixos: pool.sufixos || [], familias: [] }];
+    }
+    function grupoAtual() {
+      const lista = grupos();
+      return lista.find(g => g.id === abaAtual) || lista[0] || { modo: 'colunas', prefixos: [], sufixos: [], familias: [] };
+    }
+    function familiasDoGrupo(g) {
+      if (!g) return [];
+      if (g.modo === 'lista') return g.familias || [];
+      return [].concat(g.prefixos || [], g.sufixos || []);
+    }
+    function bate(fam, q) {
+      if (!q) return true;
+      const alvo = ((fam.nome || '') + ' ' + (fam.afixo || '')).toLowerCase();
+      return alvo.indexOf(q) >= 0;
+    }
+    function chaveFam(grupoId, fam) {
+      return grupoId + '|' + (fam.afixo || '') + '|' + (fam.nome || '');
+    }
+    function htmlFaixas(fam) {
+      const faixas = fam.faixas || [];
+      return '<div class="faixas">' + faixas.map((f, i) => {
+        const qualidade = i + 1;
+        const atual = fam.naPeca && fam.nome === f.desc;
+        const valor = f.min === f.max ? ('Valor ' + f.min) : ('Rola de ' + f.min + ' a ' + f.max);
+        const nivel = f.nivel ? 'Nível ' + f.nivel : '';
+        return '<div class="faixaLinha' + (atual ? ' atual' : '') + '"><b>Q' + qualidade + '</b><span>' +
+          escapar((f.nome ? f.nome + ' · ' : '') + valor + (nivel ? ' · ' + nivel : '')) +
+          '</span><span class="desc">' + escapar(f.desc) + '</span></div>';
+      }).join('') + '</div>';
+    }
+    function htmlFam(grupoId, fam) {
+      const chave = chaveFam(grupoId, fam);
+      const aberta = abertas.has(chave);
+      return '<button type="button" class="fam' + (fam.naPeca ? ' na-peca' : '') + '" data-chave="' + escapar(chave) + '" aria-expanded="' + (aberta ? 'true' : 'false') + '">' +
+        '<span class="seta" aria-hidden="true"></span>' +
+        '<span class="nome">' + escapar(fam.nome) + (fam.naPeca ? ' · já está nesta peça' : '') + '</span>' +
+        '<span class="lado">' + escapar(fam.afixo || '') + '</span>' +
+        '</button>' + (aberta ? htmlFaixas(fam) : '');
+    }
+    function htmlLista(lista, q, grupoId) {
+      const itens = lista || [];
+      const visiveis = itens.filter(f => bate(f, q));
+      if (!itens.length) return '<p class="fam vazia"><span class="dica">Nada nesta coluna.</span></p>';
+      if (!visiveis.length) return '<p class="fam vazia"><span class="dica">Nenhum modificador neste filtro.</span></p>';
+      return visiveis.map(f => htmlFam(grupoId, f)).join('');
+    }
+    let abaRolada = '';
+    function desenharAbas() {
+      const lista = grupos();
+      if (!abaAtual && lista[0]) abaAtual = lista[0].id;
+      const scroll = abasEl.scrollLeft;
+      abasEl.innerHTML = lista.map(g =>
+        '<button type="button" role="tab" data-aba="' + escapar(g.id) + '" aria-selected="' + (g.id === abaAtual ? 'true' : 'false') + '">' +
+        escapar(g.titulo) + '</button>'
+      ).join('');
+      abasEl.hidden = lista.length < 2;
+      abasEl.scrollLeft = scroll;
+      if (abaAtual !== abaRolada) {
+        abaRolada = abaAtual;
+        const atual = abasEl.querySelector('[aria-selected="true"]');
+        if (atual) atual.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      }
+    }
+    function desenharResumo() {
+      const item = (dados && dados.item) || {};
+      const mods = Array.isArray(dados && dados.mods) ? dados.mods : [];
+      const usadosPref = mods.filter(m => m.lado === 'prefixo').length;
+      const usadosSuf = mods.filter(m => m.lado === 'sufixo').length;
+      const limite = limiteLado(item);
+      const chips = [];
+      if (item.nivel) chips.push('Nível ' + item.nivel);
+      if (limite) {
+        chips.push('Prefixos ' + usadosPref + ' de ' + limite);
+        chips.push('Sufixos ' + usadosSuf + ' de ' + limite);
+      } else if (usadosPref || usadosSuf) {
+        chips.push(usadosPref + ' prefixo' + (usadosPref === 1 ? '' : 's'));
+        chips.push(usadosSuf + ' sufixo' + (usadosSuf === 1 ? '' : 's'));
+      }
+      if (item.encaixes) chips.push('Encaixes ' + item.encaixes);
+      resumo.innerHTML = chips.map(c => '<span class="chip">' + escapar(c) + '</span>').join('');
+    }
+    function desenhar() {
+      const q = busca.value.trim().toLowerCase();
+      const lista = grupos();
+      const lendo = !lista.some(g => familiasDoGrupo(g).length) && /Lendo /.test((dados && dados.texto) || '');
+      desenharAbas();
+      if (lendo) {
+        colsNormais.hidden = false;
+        listaUnica.hidden = true;
+        document.getElementById('titPref').textContent = 'Prefixos';
+        document.getElementById('titSuf').textContent = 'Sufixos';
+        prefixosEl.innerHTML = '<p class="fam vazia"><span class="dica">Lendo os prefixos desta peça...</span></p>';
+        sufixosEl.innerHTML = '<p class="fam vazia"><span class="dica">Lendo os sufixos desta peça...</span></p>';
+        return;
+      }
+      const g = grupoAtual();
+      poolAjuda.textContent = g.ajuda || 'Clique numa linha para ver as faixas.';
+      if (g.modo === 'lista') {
+        colsNormais.hidden = true;
+        listaUnica.hidden = false;
+        listaUnica.innerHTML = htmlLista(g.familias, q, g.id);
+        return;
+      }
+      colsNormais.hidden = false;
+      listaUnica.hidden = true;
+      const prefixos = g.prefixos || [];
+      const sufixos = g.sufixos || [];
+      document.getElementById('titPref').textContent = 'Prefixos · ' + prefixos.length;
+      document.getElementById('titSuf').textContent = 'Sufixos · ' + sufixos.length;
+      prefixosEl.innerHTML = htmlLista(prefixos, q, g.id);
+      sufixosEl.innerHTML = htmlLista(sufixos, q, g.id);
+    }
+    function aplicar(d) {
+      const mesmo = dados && d && dados.titulo === d.titulo && dados.texto === d.texto;
+      dados = d || {};
+      if (!mesmo) { abaAtual = ''; abertas.clear(); }
+      peca.textContent = dados.titulo || 'Peça sob o mouse';
+      meta.textContent = dados.texto || '';
+      desenharResumo();
+      const mods = Array.isArray(dados.mods) ? dados.mods : [];
+      const temQualidade = mods.some(m => m && !m.implicito);
+      modsAjuda.textContent = temQualidade
+        ? 'Qualidade 1 é a melhor faixa que a peça pode ter.'
+        : 'Esta peça ainda não tem prefixo nem sufixo.';
+      modsAjuda.hidden = !mods.length;
+      modsEl.innerHTML = mods.map(htmlMod).join('');
+      modsEl.hidden = !mods.length;
+      modsVazio.hidden = !!mods.length || /Lendo /.test(dados.texto || '');
+      abrirSite.hidden = !/^https:\/\/poe2db\.tw\/(?:br|us)\/[A-Za-z0-9_]+(?:#ModifiersCalc)?$/.test(String(dados.url || ''));
+      desenhar();
+    }
+    function fecharOverlay() {
+      try { if (window.pool && window.pool.fechar) window.pool.fechar(); } catch (e) { /* a janela ainda fecha abaixo */ }
+      window.close();
+    }
+    window.aplicarPool = aplicar;
+    document.getElementById('fechar').addEventListener('click', fecharOverlay);
+    abrirSite.addEventListener('click', () => { if (window.pool && window.pool.abrirSite) window.pool.abrirSite(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharOverlay(); });
+    busca.addEventListener('input', desenhar);
+    abasEl.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-aba]');
+      if (!btn) return;
+      abaAtual = btn.getAttribute('data-aba');
+      desenhar();
+    });
+    abasEl.addEventListener('wheel', e => {
+      if (abasEl.scrollWidth <= abasEl.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      abasEl.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }, { passive: false });
+    document.getElementById('poolBloco').addEventListener('click', e => {
+      const btn = e.target.closest('button.fam[data-chave]');
+      if (!btn) return;
+      const chave = btn.getAttribute('data-chave');
+      if (abertas.has(chave)) abertas.delete(chave);
+      else abertas.add(chave);
+      desenhar();
+    });
+    puxar.addEventListener('mousedown', e => {
+      puxando = { x: e.screenX, y: e.screenY, w: window.outerWidth, h: window.outerHeight };
+      e.preventDefault();
+    });
+    window.addEventListener('mousemove', e => {
+      if (!puxando) return;
+      const largura = puxando.w + (e.screenX - puxando.x);
+      const altura = puxando.h + (e.screenY - puxando.y);
+      if (window.pool && window.pool.redimensionar) window.pool.redimensionar(largura, altura);
+    });
+    window.addEventListener('mouseup', () => { puxando = null; });
+    if (window.pool) {
+      window.pool.dados().then(d => {
+        aplicar(d);
+        window.pool.pronto();
+      }).catch(() => {});
+      if (window.pool.aoAtualizar) window.pool.aoAtualizar(() => window.pool.dados().then(aplicar).catch(() => {}));
+    }
+  </script>
+</body>
+</html>
