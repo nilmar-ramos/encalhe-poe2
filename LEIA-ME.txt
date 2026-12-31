@@ -25,7 +25,7 @@ WORKBENCH — como usar
    e a sessão de login guardada no app.
 4. Confira a liga e clique em "Ver meus anúncios".
 
-A janela tem uma barra à esquerda com Anúncios, Vendeu / saiu e Craft.
+A janela tem uma barra à esquerda com Anúncios, Vendeu / saiu, Craft, Preço, Economia, Filtro e Configurações.
 Fechar a janela deixa o Workbench na bandeja do Windows. Os atalhos
 continuam ativos. Para encerrar o app, clique com o botão direito no
 ícone da bandeja e escolha Sair.
@@ -37,6 +37,24 @@ Arraste o topo dessa janela para mover e puxe o canto para mudar o tamanho. O bo
 Em cada anúncio, o menu de três pontos tem "Ver no poe2db".
 Se outro programa já usa esse atalho, abra Craft, clique no
 atalho e aperte outra tecla de F1 a F12, ou uma combinação com Ctrl, Alt ou Shift.
+Em Preço, passe o mouse no item dentro do jogo e aperte F8.
+Moedas, essências, runas, fragmentos e gemas brutas mostram o preço
+de troca. Equipamentos buscam os anúncios de compra imediata no trade.
+Marque quais modificadores entram na busca e o valor mínimo de cada um.
+O botão abre a mesma busca no site oficial. Se F8 já estiver em uso,
+abra Preço e escolha outro atalho.
+Em Economia, escolha a categoria e a liga. A busca acha o nome
+em português ou em inglês. Os preços vêm do poe.ninja.
+Em Filtro, escolha o filtro online ou o arquivo da pasta do jogo.
+Dá para mostrar ou esconder o item e mudar tier, cores, tamanho,
+feixe de luz, ícone do minimapa e som. Equipamentos também se
+ajustam por raridade e base, e waystones por tier.
+"Salvar no jogo" grava Workbench - nome.filter. O filtro original
+não muda. Na primeira vez, abra a lista de filtros no jogo para
+o arquivo novo aparecer.
+Em Configurações, cada comando do jogo pode ter uma tecla.
+A tecla só vale com o Path of Exile 2 na frente. @last é quem
+te mandou a última mensagem: o jogo coloca o nome.
 Embaixo dela, o cartão com o nome da conta abre a tela para trocar
 de conta ou de liga, e "Recolher" deixa a barra só com os ícones.
 No início, o login, o nome da conta e a liga ficam no centro.
@@ -94,9 +112,9 @@ o app baixa a versão nova, troca o próprio arquivo e reabre.
 Suas marcações continuam salvas. Se a troca falhar, o mesmo botão
 abre a página de download.
 
-IMPORTANTE: o app SÓ AVISA. Ele não muda preço, não tira anúncio e
-não mexe em arquivo nenhum do jogo. Quem muda o preço é você,
-manualmente no jogo.
+IMPORTANTE: o app SÓ AVISA. Ele não muda preço e não tira anúncio.
+No filtro, ele só grava um arquivo novo e deixa o filtro original
+como estava. Quem muda o preço é você, manualmente no jogo.
 
 Se o trade limitar as consultas, o app mostra o tempo que o site
 pediu para esperar. Quando a contagem acabar, clique de novo.

@@ -28,6 +28,7 @@
       "preload-guia.js",
       "preload-peca.js",
       "preload-pool.js",
+      "preload-preco.js",
       "renderer/**/*",
       "assets/**/*",
       "package.json"

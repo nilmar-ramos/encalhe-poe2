@@ -5,6 +5,9 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const ItemCopia = require('./renderer/item-copia.js');
 const TiersAoVivo = require('./renderer/tiers-ao-vivo.js');
+const Preco = require('./renderer/preco.js');
+const Filtro = require('./renderer/filtro.js');
+const Comandos = require('./renderer/comandos.js');
 
 // O nome visível mudou para Workbench. A pasta dos dados continua a mesma,
 // para o login e as marcações já salvos seguirem no lugar.
@@ -40,7 +43,7 @@ function mostrarJanela() {
 }
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1180, height: 860, minWidth: 960, minHeight: 700,
+    width: 1420, height: 920, minWidth: 1120, minHeight: 740,
     title: 'Workbench',
     icon: path.join(__dirname, 'assets', 'icone.ico'),
     autoHideMenuBar: true, backgroundColor: '#0c0910',
@@ -53,7 +56,7 @@ function createWindow() {
     event.preventDefault();
     win.hide();
   });
-  win.on('closed', () => { janelaPrincipal = null; fecharAviso(); fecharGuia(); fecharPeca(); fecharPool(); });
+  win.on('closed', () => { janelaPrincipal = null; fecharAviso(); fecharGuia(); fecharPeca(); fecharPool(); fecharPreco(); });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
 function criarBandeja() {
@@ -77,6 +80,7 @@ app.whenReady().then(() => {
   criarBandeja();
   registrarAtalhos();
   iniciarAjudanteCopia();
+  vigiarJogoComandos();
   app.on('activate', () => mostrarJanela());
 });
 app.on('before-quit', () => { saindo = true; });
@@ -120,9 +124,10 @@ function cabecalhosObjeto(headers) {
 // Consulta HTTP só leitura. No site do trade, usa a sessão oficial quando ela existe.
 // Retorna {status, json} ou lança erro.
 async function requestJson(url, options = {}) {
-  const ses = /^https:\/\/www\.pathofexile\.com\//.test(url) ? await sessaoTrade() : null;
+  const ses = /^https:\/\/(?:www\.|br\.)?pathofexile\.com\//.test(url) ? await sessaoTrade() : null;
   if (ses) {
-    const headers = { Accept: 'application/json', Referer: 'https://www.pathofexile.com/' };
+    const origem = /^https:\/\/br\.pathofexile\.com\//.test(url) ? 'https://br.pathofexile.com/' : 'https://www.pathofexile.com/';
+    const headers = { Accept: 'application/json', Referer: origem };
     if (options.body) headers['Content-Type'] = 'application/json';
     const res = await ses.fetch(url, {
       method: options.method || 'GET',
@@ -619,10 +624,11 @@ ipcMain.on('guia-fechar', event => {
 
 // ---- Atalhos: o padrão pode estar ocupado por outro programa ----
 const ATALHOS_PADRAO = {
-  peca: 'F9'
+  peca: 'F9',
+  preco: 'F8'
 };
 const ATALHO_PECA_ANTIGO = 'CommandOrControl+Shift+O';
-let estadoAtalhos = { peca: false };
+let estadoAtalhos = { peca: false, preco: false };
 function textoAtalho(acelerador) {
   return String(acelerador || '').replace(/CommandOrControl/g, 'Ctrl');
 }
@@ -644,7 +650,7 @@ function dadosAtalhos() {
   const atalhos = atalhosSalvos();
   return {
     atalhos,
-    textos: { peca: textoAtalho(atalhos.peca) },
+    textos: { peca: textoAtalho(atalhos.peca), preco: textoAtalho(atalhos.preco) },
     ok: estadoAtalhos
   };
 }
@@ -738,6 +744,7 @@ function empurrarPool() {
 }
 function mostrarPool() {
   if (!dadosPeca) return;
+  fecharPreco();
   fecharPool();
   const caixa = limitesPool();
   const w = new BrowserWindow({
@@ -820,6 +827,359 @@ ipcMain.handle('abrir-pool-site', async event => {
   return { ok: true, url };
 });
 ipcMain.handle('abrir-pool', () => { mostrarPool(); return { ok: !!(dadosPeca && dadosPeca.pool) }; });
+
+// ---- Preço: o atalho copia o item e mostra o valor de troca ou os anúncios ----
+let janelaPreco = null;
+let dadosPreco = null;
+let planoPreco = null;
+let lendoItem = false;
+const cacheTradeDados = { quando: 0, stats: {}, itens: {} };
+const cacheNinja = new Map();
+
+function fecharPreco() {
+  const w = janelaPreco;
+  janelaPreco = null;
+  if (w && !w.isDestroyed()) w.destroy();
+}
+function ligaAtual() {
+  return String(lerConfig().liga || 'Conquerors of Wraeclast').trim() || 'Conquerors of Wraeclast';
+}
+function limitesPreco() {
+  const ponto = screen.getCursorScreenPoint();
+  const area = screen.getDisplayNearestPoint(ponto).workArea;
+  const width = Math.min(1180, area.width - 48);
+  const height = Math.min(860, area.height - 48);
+  let x = ponto.x + 20;
+  let y = ponto.y + 20;
+  if (x + width > area.x + area.width) x = ponto.x - width - 20;
+  if (y + height > area.y + area.height) y = area.y + area.height - height - 8;
+  if (x < area.x) x = area.x + 8;
+  if (y < area.y) y = area.y + 8;
+  return { x, y, width, height };
+}
+function jsonPreco() {
+  return JSON.stringify(dadosPreco || {}).replace(/</g, '\\u003c');
+}
+function empurrarPreco() {
+  const w = janelaPreco;
+  if (!w || w.isDestroyed()) return;
+  w.webContents.executeJavaScript('window.aplicarPreco && window.aplicarPreco(' + jsonPreco() + ')').catch(() => {});
+}
+function mostrarPreco() {
+  if (!dadosPreco) return;
+  fecharPool();
+  fecharPeca();
+  if (janelaPreco && !janelaPreco.isDestroyed()) {
+    empurrarPreco();
+    janelaPreco.webContents.send('preco-atualizado');
+    janelaPreco.showInactive();
+    janelaPreco.moveTop();
+    return;
+  }
+  const caixa = limitesPreco();
+  const w = new BrowserWindow({
+    x: caixa.x, y: caixa.y, width: caixa.width, height: caixa.height,
+    show: false, frame: false, transparent: true, resizable: true, movable: true,
+    minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true,
+    hasShadow: false, autoHideMenuBar: true, title: 'Preço da peça — Workbench',
+    webPreferences: { preload: path.join(__dirname, 'preload-preco.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  janelaPreco = w;
+  w.setMinimumSize(760, 620);
+  w.setAlwaysOnTop(true, 'screen-saver');
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  w.webContents.on('will-navigate', e => e.preventDefault());
+  w.on('closed', () => { if (janelaPreco === w) janelaPreco = null; });
+  w.webContents.on('did-finish-load', () => {
+    empurrarPreco();
+    w.setAlwaysOnTop(true, 'screen-saver');
+    w.showInactive();
+    w.moveTop();
+  });
+  w.loadFile(path.join(__dirname, 'renderer', 'preco.html'));
+}
+function moedaPt(id) {
+  const nomes = { divine: 'Divine', exalted: 'Exalted', chaos: 'Chaos', alchemy: 'Alchemy', alch: 'Alchemy', regal: 'Regal', annul: 'Annulment', vaal: 'Vaal', transmute: 'Transmutation', aug: 'Augmentation' };
+  return nomes[id] || id;
+}
+function textoValorDivine(valor, rates) {
+  if (!(valor > 0)) return 'sem preço';
+  if (valor >= 1) return (Math.round(valor * 100) / 100).toLocaleString('pt-BR') + ' Divine';
+  const exalted = valor * ((rates && rates.exalted) || 0);
+  if (exalted >= 1) return (Math.round(exalted * 10) / 10).toLocaleString('pt-BR') + ' Exalted';
+  const chaos = valor * ((rates && rates.chaos) || 0);
+  if (chaos > 0) return (Math.round(chaos * 10) / 10).toLocaleString('pt-BR') + ' Chaos';
+  return (Math.round(valor * 1000) / 1000).toLocaleString('pt-BR') + ' Divine';
+}
+async function dadosTrade(idioma) {
+  const lang = idioma === 'br' ? 'br' : 'us';
+  if (cacheTradeDados.stats[lang] && Date.now() - cacheTradeDados.quando < 6 * 60 * 60 * 1000) {
+    return { stats: cacheTradeDados.stats[lang], itens: cacheTradeDados.itens[lang] };
+  }
+  const host = Preco.hostDoIdioma(lang);
+  const stats = await requestJson(host + '/api/trade2/data/stats?realm=poe2');
+  const itens = await requestJson(host + '/api/trade2/data/items?realm=poe2');
+  if (stats.status !== 200 || !stats.json || itens.status !== 200 || !itens.json) throw new Error('trade');
+  cacheTradeDados.quando = Date.now();
+  cacheTradeDados.stats[lang] = stats.json;
+  cacheTradeDados.itens[lang] = itens.json.result || [];
+  return { stats: stats.json, itens: cacheTradeDados.itens[lang] };
+}
+async function overviewNinja(liga, tipo) {
+  const chave = liga + '|' + tipo;
+  const hit = cacheNinja.get(chave);
+  if (hit && Date.now() - hit.quando < 30 * 60 * 1000) return hit.dados;
+  const r = await requestJson('https://poe.ninja/poe2/api/economy/exchange/current/overview?league=' + encodeURIComponent(liga) + '&type=' + encodeURIComponent(tipo));
+  if (r.status !== 200 || !r.json || !Array.isArray(r.json.lines)) return null;
+  cacheNinja.set(chave, { quando: Date.now(), dados: r.json });
+  return r.json;
+}
+async function nomeInglesPoe2db(item) {
+  try {
+    const url = await acharUrlPoe2db(item);
+    const m = String(url || '').match(/^https:\/\/poe2db\.tw\/(?:br|us)\/([A-Za-z0-9_]+)$/);
+    if (!m) return '';
+    const pagina = await baixarPagina('https://poe2db.tw/us/' + m[1]);
+    const titulo = String(pagina.html || '').match(/<title>([^<]+)<\/title>/i);
+    let nome = titulo ? titulo[1].replace(/\s+-\s+PoE2DB.*$/i, '').trim() : '';
+    const nivel = String(item.nome || '').match(/\((?:Level|Nível)\s*(\d+)\)/i);
+    if (nivel && !/\(Level\s*\d+\)/i.test(nome)) nome += ' (Level ' + nivel[1] + ')';
+    if (item.base && nome.endsWith(' ' + item.base)) nome = nome.slice(0, -item.base.length).trim();
+    return nome;
+  } catch (e) {
+    return '';
+  }
+}
+async function nomeParaNinja(item) {
+  if (!item) return '';
+  if (item.idioma !== 'br') return item.nome || item.base || '';
+  const br = await dadosTrade('br');
+  const en = await dadosTrade('us');
+  return Preco.nomeIngles(item.nome, br.itens, en.itens)
+    || Preco.nomeIngles(item.base, br.itens, en.itens)
+    || await nomeInglesPoe2db(item);
+}
+async function precoDeTroca(item, texto, liga) {
+  const nome = await nomeParaNinja(item);
+  if (!nome) return { ok: false, aviso: 'Não achei o nome em inglês deste item para buscar o preço de troca.' };
+  const alvo = Preco.normalizar(nome);
+  for (const tipo of Preco.TROCAS) {
+    const overview = await overviewNinja(liga, tipo);
+    if (!overview) continue;
+    const nomes = new Map((overview.items || []).map(i => [i.id, i.name]));
+    const linha = (overview.lines || []).find(l => Preco.normalizar(nomes.get(l.id) || '') === alvo);
+    if (!linha || !(linha.primaryValue > 0)) continue;
+    const rates = (overview.core && overview.core.rates) || {};
+    const pilha = Preco.pilhaDoTexto(texto);
+    const unidade = textoValorDivine(linha.primaryValue, rates);
+    return {
+      ok: true,
+      destaque: unidade,
+      detalhe: pilha > 1
+        ? 'Cada unidade. A pilha de ' + pilha + ' vale cerca de ' + textoValorDivine(linha.primaryValue * pilha, rates) + '.'
+        : 'Preço de troca no Faustus, pelo poe.ninja. Dentro do jogo o valor pode variar um pouco.',
+      aviso: linha.volumePrimaryValue > 0 && linha.volumePrimaryValue < 1
+        ? 'Pouca troca deste item nas últimas horas. O preço pode estar errado.'
+        : 'Preço de troca de ' + nome + '.'
+    };
+  }
+  return { ok: false, aviso: 'Este item não apareceu no preço de troca do poe.ninja.' };
+}
+function textoAnuncio(x, rates) {
+  const preco = x && x.listing && x.listing.price;
+  if (!preco) return 'sem preço';
+  const n = Number(preco.amount);
+  const valor = Number.isFinite(n) ? n.toLocaleString('pt-BR') : String(preco.amount || '');
+  return valor + ' ' + moedaPt(preco.currency);
+}
+async function consultarAnuncios(liga, consulta) {
+  const host = consulta.host;
+  const busca = await requestJson(host + '/api/trade2/search/' + encodeURIComponent(liga), { method: 'POST', body: consulta.body });
+  if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
+  const ids = (busca.json.result || []).slice(0, 10);
+  const total = busca.json.total != null ? busca.json.total : ids.length;
+  if (!ids.length) return { ok: true, total: 0, anuncios: [], id: busca.json.id };
+  await sleep(1200);
+  const det = await requestJson(host + '/api/trade2/fetch/' + ids.join(',') + '?query=' + encodeURIComponent(busca.json.id));
+  if (det.status !== 200 || !det.json) return await falhaTrade(det);
+  const anuncios = (det.json.result || []).filter(x => x && x.item && x.listing).map(x => ({
+    nome: x.item.name || x.item.typeLine || 'Anúncio',
+    preco: textoAnuncio(x),
+    vendedor: x.listing.account && x.listing.account.name ? x.listing.account.name : ''
+  }));
+  return { ok: true, total, anuncios, id: busca.json.id };
+}
+async function planoDoItem(item, texto) {
+  const dados = await dadosTrade(item.idioma);
+  const mods = Preco.modsParaBusca(ItemCopia.modsDoTexto(texto), Preco.indiceStats(dados.stats));
+  if (item.raridade === 'unico') mods.forEach(m => { m.ligado = false; });
+  return {
+    idioma: item.idioma,
+    raridade: item.raridade,
+    nome: item.nome,
+    base: item.base,
+    classe: item.classe,
+    nivel: item.nivel,
+    corrompido: Preco.corrompidoDoTexto(texto),
+    mods
+  };
+}
+function escolhaPadrao(plano) {
+  const ligados = (plano.mods || []).filter(m => m.ligado);
+  return {
+    mods: plano.mods,
+    quantos: Math.max(1, ligados.length || 1),
+    semCorrompido: !plano.corrompido
+  };
+}
+function aplicarEscolha(plano, escolha) {
+  const porIndice = new Map(((escolha && escolha.mods) || []).map(m => [m.i, m]));
+  const mods = (plano.mods || []).map(m => {
+    const e = porIndice.get(m.i);
+    if (!e) return m;
+    return Object.assign({}, m, {
+      ligado: !!e.ligado && !!m.stat,
+      minimo: e.minimo != null && e.minimo !== '' ? Number(e.minimo) : m.minimo
+    });
+  });
+  return {
+    mods,
+    quantos: Number(escolha && escolha.quantos) || mods.filter(m => m.ligado).length || 1,
+    semCorrompido: escolha && escolha.semCorrompido != null ? !!escolha.semCorrompido : !plano.corrompido
+  };
+}
+async function resultadoTrade(plano, escolha, liga) {
+  const consulta = Preco.montarConsulta(plano, escolha);
+  let busca = await consultarAnuncios(liga, consulta);
+  if (!busca.ok && plano.idioma === 'br') {
+    const en = await dadosTrade('us');
+    const br = await dadosTrade('br');
+    const planoEn = Object.assign({}, plano, {
+      idioma: 'us',
+      nome: Preco.nomeIngles(plano.nome, br.itens, en.itens) || plano.nome,
+      base: Preco.nomeIngles(plano.base, br.itens, en.itens) || plano.base
+    });
+    if (planoEn.base !== plano.base || planoEn.nome !== plano.nome) {
+      const consultaEn = Preco.montarConsulta(planoEn, escolha);
+      busca = await consultarAnuncios(liga, consultaEn);
+      if (busca.ok) {
+        consulta.host = consultaEn.host;
+        consulta.body = consultaEn.body;
+      }
+    }
+  }
+  if (!busca.ok) {
+    return {
+      titulo: plano.raridade === 'unico' ? plano.nome : plano.base,
+      texto: (plano.classe || 'Peça') + (plano.nivel ? ' · nível ' + plano.nivel : ''),
+      modo: 'trade',
+      erro: true,
+      aviso: busca.error || 'Não consegui buscar o preço agora.',
+      mods: escolha.mods,
+      quantos: escolha.quantos,
+      semCorrompido: escolha.semCorrompido,
+      anuncios: [],
+      url: Preco.urlDaBusca(liga, consulta)
+    };
+  }
+  const menor = busca.anuncios[0];
+  return {
+    titulo: plano.raridade === 'unico' ? plano.nome : plano.base,
+    texto: (plano.classe || 'Peça') + (plano.nivel ? ' · nível ' + plano.nivel : '') + (plano.corrompido ? ' · corrompido' : ''),
+    modo: 'trade',
+    destaque: menor ? menor.preco : '',
+    detalhe: busca.total
+      ? busca.total + (busca.total === 1 ? ' anúncio' : ' anúncios') + ' com compra imediata. O menor preço está em cima.'
+      : '',
+    aviso: busca.total
+      ? (busca.total < 4 ? 'Poucos anúncios. Confira no site do trade.' : 'Marque os modificadores que importam e busque de novo.')
+      : 'Nenhum anúncio com esses filtros.',
+    mods: escolha.mods,
+    quantos: escolha.quantos,
+    semCorrompido: escolha.semCorrompido,
+    anuncios: busca.anuncios,
+    url: Preco.urlDaBusca(liga, consulta)
+  };
+}
+async function buscarPrecoSobMouse() {
+  if (lendoItem || buscandoPeca) return;
+  lendoItem = true;
+  const liga = ligaAtual();
+  try {
+    dadosPreco = { titulo: 'Preço da peça', texto: 'Lendo o item sob o mouse.', aviso: 'Lendo o item.', lendo: true, modo: '' };
+    mostrarPreco();
+    const copia = await copiarItemSobMouse();
+    if (!copia.ok) {
+      dadosPreco = { titulo: 'Não achei o item', aviso: 'Passe o mouse no item e aperte ' + textoAtalho(atalhosSalvos().preco) + ' de novo.', erro: true, modo: '' };
+      mostrarPreco();
+      return;
+    }
+    const item = ItemCopia.parseItem(copia.texto);
+    if (!item) {
+      dadosPreco = { titulo: 'Não li o item', aviso: 'O texto copiado não parece um item do jogo.', erro: true, modo: '' };
+      mostrarPreco();
+      return;
+    }
+    if (Preco.ehTroca(item)) {
+      const troca = await precoDeTroca(item, copia.texto, liga);
+      dadosPreco = {
+        titulo: item.nome || item.base,
+        texto: item.classe || 'Item de troca',
+        modo: 'troca',
+        destaque: troca.ok ? troca.destaque : '',
+        detalhe: troca.ok ? troca.detalhe : '',
+        aviso: troca.aviso,
+        erro: !troca.ok
+      };
+      mostrarPreco();
+      return;
+    }
+    planoPreco = await planoDoItem(item, copia.texto);
+    const escolha = escolhaPadrao(planoPreco);
+    dadosPreco = Object.assign({ lendo: true, aviso: 'Buscando os anúncios mais baratos.' }, await resultadoTrade(planoPreco, escolha, liga));
+    dadosPreco.lendo = false;
+    mostrarPreco();
+  } catch (e) {
+    dadosPreco = { titulo: 'Não consegui ver o preço', aviso: 'Passe o mouse no item e aperte ' + textoAtalho(atalhosSalvos().preco) + ' de novo.', erro: true, modo: '' };
+    mostrarPreco();
+  } finally {
+    lendoItem = false;
+  }
+}
+ipcMain.handle('dados-preco', () => dadosPreco);
+ipcMain.on('preco-pronto', event => {
+  if (janelaPreco && !janelaPreco.isDestroyed() && event.sender === janelaPreco.webContents) {
+    janelaPreco.showInactive();
+    janelaPreco.moveTop();
+  }
+});
+ipcMain.on('preco-fechar', event => {
+  if (janelaPreco && !janelaPreco.isDestroyed() && event.sender === janelaPreco.webContents) fecharPreco();
+});
+ipcMain.on('preco-redimensionar', (event, largura, altura) => {
+  const w = janelaPreco;
+  if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
+  const caixa = w.getBounds();
+  const area = screen.getDisplayMatching(caixa).workArea;
+  const width = Math.max(760, Math.min(Math.round(Number(largura) || caixa.width), area.width - 16));
+  const height = Math.max(620, Math.min(Math.round(Number(altura) || caixa.height), area.height - 16));
+  w.setBounds({ x: caixa.x, y: caixa.y, width, height });
+});
+ipcMain.handle('buscar-preco', async (event, escolha) => {
+  if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return dadosPreco;
+  if (!planoPreco) return dadosPreco;
+  const proxima = aplicarEscolha(planoPreco, escolha || {});
+  dadosPreco = Object.assign({ lendo: true }, await resultadoTrade(planoPreco, proxima, ligaAtual()));
+  dadosPreco.lendo = false;
+  return dadosPreco;
+});
+ipcMain.handle('abrir-preco-site', async event => {
+  if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return { ok: false };
+  const url = String((dadosPreco && dadosPreco.url) || '');
+  if (!/^https:\/\/(?:www\.|br\.)?pathofexile\.com\/trade2\/search\/poe2\//.test(url)) return { ok: false };
+  await shell.openExternal(url);
+  return { ok: true, url };
+});
 
 const SCRIPT_COPIA = [
   '[Console]::InputEncoding = [System.Text.Encoding]::UTF8',
@@ -906,7 +1266,56 @@ const SCRIPT_COPIA = [
   '    if ($Matches[2]) { $vkMod = [int]$Matches[2] }',
   '    [Console]::WriteLine((Copiar-Peca $vkExtra $vkMod))',
   '    [Console]::Out.Flush()',
+  '  } elseif ($linha -eq "FRENTE") {',
+  '    $frente = [EncalheTeclas]::GetForegroundWindow()',
+  '    $nome = if ($frente -ne [IntPtr]::Zero) { [EncalheTeclas]::NomeProcesso($frente) } else { "" }',
+  '    [Console]::WriteLine($(if ($nome -match "^PathOfExile") { "SIM" } else { "NAO" }))',
+  '    [Console]::Out.Flush()',
+  '  } elseif ($linha -match "^CHAT (SIMPLES|INICIO|FIM)$") {',
+  '    [Console]::WriteLine((Enviar-Chat $Matches[1]))',
+  '    [Console]::Out.Flush()',
   '  }',
+  '}',
+  'function Tecla([int]$vk, [bool]$solta) {',
+  '  $flag = 0',
+  '  if ($solta) { $flag = 2 }',
+  '  [EncalheTeclas]::keybd_event([byte]$vk, 0, $flag, [UIntPtr]::Zero)',
+  '}',
+  'function Tocar {',
+  '  param([int[]]$vks)',
+  '  foreach ($vk in $vks) { Tecla $vk $false }',
+  '  for ($i = $vks.Length - 1; $i -ge 0; $i--) { Tecla $vks[$i] $true }',
+  '  Start-Sleep -Milliseconds 60',
+  '}',
+  'function Enviar-Chat([string]$modo) {',
+  '  $hwndJogo = [IntPtr]::Zero',
+  '  $proc = Get-Process | Where-Object { $_.ProcessName -match "^PathOfExile" -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1',
+  '  if ($proc) { $hwndJogo = $proc.MainWindowHandle }',
+  '  if ($hwndJogo -eq [IntPtr]::Zero) { return "JOGO_AUSENTE" }',
+  '  $frente = [EncalheTeclas]::GetForegroundWindow()',
+  '  $nomeFrente = if ($frente -ne [IntPtr]::Zero) { [EncalheTeclas]::NomeProcesso($frente) } else { "" }',
+  '  if ($nomeFrente -notmatch "^PathOfExile") { return "JOGO_AUSENTE" }',
+  '  [EncalheTeclas]::Focar($hwndJogo)',
+  '  Start-Sleep -Milliseconds 80',
+  '  if ($modo -eq "SIMPLES") {',
+  '    Tocar 0x0D',
+  '    Start-Sleep -Milliseconds 80',
+  '    Tocar @(0x11, 0x41)',
+  '    Tocar @(0x11, 0x56)',
+  '    Tocar 0x0D',
+  '  } else {',
+  '    Tocar @(0x11, 0x0D)',
+  '    Start-Sleep -Milliseconds 80',
+  '    if ($modo -eq "FIM") {',
+  '      Tocar 0x24',
+  '      Tocar 0x24',
+  '      Tocar 0x2E',
+  '    }',
+  '    Tocar @(0x11, 0x56)',
+  '    Tocar 0x0D',
+  '  }',
+  '  Start-Sleep -Milliseconds 80',
+  '  return "OK"',
   '}'
 ].join('\r\n');
 function arquivoScriptCopia() { return path.join(app.getPath('userData'), 'copiar-peca.ps1'); }
@@ -917,6 +1326,12 @@ let ajudanteCopia = null;
 let prontoCopia = null;
 let esperaCopia = null;
 let bufferCopia = '';
+let filaAjudante = Promise.resolve();
+function comAjudante(trabalho) {
+  const feito = filaAjudante.then(trabalho, trabalho);
+  filaAjudante = feito.then(() => {}, () => {});
+  return feito;
+}
 function falharEsperaCopia(erro) {
   if (!esperaCopia) return;
   const atual = esperaCopia;
@@ -972,7 +1387,7 @@ function iniciarAjudanteCopia() {
 }
 function pedirCopia(avancada) {
   const teclas = avancada ? teclasDaCopiaAvancada() : { extra: 0, mod: 0 };
-  return iniciarAjudanteCopia().then(() => new Promise((resolve, reject) => {
+  return comAjudante(() => iniciarAjudanteCopia().then(() => new Promise((resolve, reject) => {
     if (!ajudanteCopia || ajudanteCopia.exitCode != null) return reject(new Error('copia ausente'));
     const prazo = setTimeout(() => {
       falharEsperaCopia(new Error('copia lenta'));
@@ -983,7 +1398,7 @@ function pedirCopia(avancada) {
       reject: erro => { clearTimeout(prazo); reject(erro); }
     };
     ajudanteCopia.stdin.write('COPIAR ' + teclas.extra + ' ' + teclas.mod + '\n');
-  }));
+  })));
 }
 
 async function esperarItemCopiado(ms) {
@@ -1167,7 +1582,7 @@ function itemDoAnuncio(item) {
 }
 
 async function buscarPecaSobMouse() {
-  if (buscandoPeca) return;
+  if (buscandoPeca || lendoItem) return;
   buscandoPeca = true;
   try {
     const copia = await copiarItemSobMouse();
@@ -1214,22 +1629,25 @@ async function buscarPecaSobMouse() {
 }
 function registrarAtalhos() {
   globalShortcut.unregisterAll();
+  teclasComando = [];
   const atalhos = atalhosSalvos();
   estadoAtalhos = {
-    peca: globalShortcut.register(atalhos.peca, () => { buscarPecaSobMouse(); })
+    peca: globalShortcut.register(atalhos.peca, () => { buscarPecaSobMouse(); }),
+    preco: globalShortcut.register(atalhos.preco, () => { buscarPrecoSobMouse(); })
   };
+  if (jogoNaFrente) ligarTeclasComando();
   const ocupados = Object.keys(estadoAtalhos).filter(chave => !estadoAtalhos[chave]).map(chave => textoAtalho(atalhos[chave]));
   avisarAtalhos();
   if (ocupados.length) mostrarPeca({
     titulo: 'Atalho ocupado',
-    texto: ocupados.join(', ') + ' já está em uso. Em Craft, escolha outra combinação.',
+    texto: ocupados.join(', ') + ' já está em uso. Em Craft ou em Preço, escolha outra combinação.',
     url: ''
   });
   return dadosAtalhos();
 }
 ipcMain.handle('ler-atalhos', () => dadosAtalhos());
-ipcMain.handle('pausar-atalhos', () => { globalShortcut.unregisterAll(); return { ok: true }; });
-ipcMain.handle('retomar-atalhos', () => registrarAtalhos());
+ipcMain.handle('pausar-atalhos', () => { atalhosPausados = true; globalShortcut.unregisterAll(); teclasComando = []; return { ok: true }; });
+ipcMain.handle('retomar-atalhos', () => { atalhosPausados = false; return registrarAtalhos(); });
 ipcMain.handle('definir-atalho', (_event, qual, acelerador) => {
   const chave = String(qual || '');
   const novo = String(acelerador || '');
@@ -1380,4 +1798,544 @@ ipcMain.handle('atualizar-app', async event => {
 ipcMain.handle('abrir-release', async () => {
   await shell.openExternal('https://github.com/' + REPO + '/releases/latest');
   return { ok: true };
+});
+
+// ---- Economia: tabelas do poe.ninja ----
+const TIPOS_ECONOMIA = {
+  Currency: { pagina: 'currency', unico: false },
+  Fragments: { pagina: 'fragments', unico: false },
+  Abyss: { pagina: 'abyssal-bones', unico: false },
+  UncutGems: { pagina: 'uncut-gems', unico: false },
+  LineageSupportGems: { pagina: 'lineage-support-gems', unico: false },
+  Essences: { pagina: 'essences', unico: false },
+  SoulCores: { pagina: 'soul-cores', unico: false },
+  Idols: { pagina: 'idols', unico: false },
+  Runes: { pagina: 'runes', unico: false },
+  Ritual: { pagina: 'omens', unico: false },
+  Expedition: { pagina: 'expedition', unico: false },
+  Delirium: { pagina: 'distilled-emotions', unico: false },
+  Breach: { pagina: 'breach-catalyst', unico: false },
+  Verisium: { pagina: 'verisium', unico: false },
+  UniqueWeapons: { pagina: 'unique-weapons', unico: true },
+  UniqueArmours: { pagina: 'unique-armours', unico: true },
+  UniqueAccessories: { pagina: 'unique-accessories', unico: true },
+  UniqueFlasks: { pagina: 'unique-flasks', unico: true },
+  UniqueCharms: { pagina: 'unique-charms', unico: true },
+  UniqueJewels: { pagina: 'unique-jewels', unico: true },
+  UniqueTablets: { pagina: 'unique-tablets', unico: true },
+  UniqueSanctumRelics: { pagina: 'unique-relics', unico: true }
+};
+let cacheNomesPt = { quando: 0, mapa: null };
+
+function ligaEconomiaOk(liga) {
+  const nome = String(liga || '').trim();
+  return nome && nome.length <= 80 && !/[\\/:*?"<>|\r\n]/.test(nome) ? nome : ligaAtual();
+}
+function iconeEconomia(url) {
+  const s = String(url || '');
+  return /^https:\/\/(?:assets\.poe\.ninja|web\.poecdn\.com)\//.test(s) ? s : '';
+}
+const cacheIconeEconomia = new Map();
+async function iconeEmbutido(url) {
+  const seguro = iconeEconomia(url);
+  if (!seguro) return '';
+  if (cacheIconeEconomia.has(seguro)) return cacheIconeEconomia.get(seguro);
+  try {
+    const res = await net.fetch(seguro, { headers: { 'User-Agent': UA, Referer: 'https://poe.ninja/', Accept: 'image/webp,image/png,image/*' } });
+    if (!res.ok) return '';
+    const tipo = String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!/^image\/(?:webp|png|jpeg|gif)$/.test(tipo)) return '';
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.length || buf.length > 400000) return '';
+    const data = 'data:' + tipo + ';base64,' + buf.toString('base64');
+    cacheIconeEconomia.set(seguro, data);
+    return data;
+  } catch (e) {
+    return '';
+  }
+}
+async function nomesEmPortugues() {
+  if (cacheNomesPt.mapa && Date.now() - cacheNomesPt.quando < 6 * 60 * 60 * 1000) return cacheNomesPt.mapa;
+  const mapa = new Map();
+  try {
+    const br = await dadosTrade('br');
+    const en = await dadosTrade('us');
+    for (let g = 0; g < en.itens.length; g++) {
+      const ingles = en.itens[g].entries || [];
+      const portugues = (br.itens[g] && br.itens[g].entries) || [];
+      if (!ingles.length || ingles.length !== portugues.length) continue;
+      for (let i = 0; i < ingles.length; i++) {
+        const a = ingles[i] && (ingles[i].name || ingles[i].type);
+        const b = portugues[i] && (portugues[i].name || portugues[i].type);
+        if (a && b && a !== b) mapa.set(a, b);
+      }
+    }
+  } catch (e) { /* a busca em inglês continua valendo */ }
+  cacheNomesPt = { quando: Date.now(), mapa };
+  return mapa;
+}
+async function overviewUnicos(liga, tipo) {
+  const chave = 'stash|' + liga + '|' + tipo;
+  const hit = cacheNinja.get(chave);
+  if (hit && Date.now() - hit.quando < 30 * 60 * 1000) return hit.dados;
+  const r = await requestJson('https://poe.ninja/poe2/api/economy/stash/current/item/overview?league=' + encodeURIComponent(liga) + '&type=' + encodeURIComponent(tipo));
+  if (r.status !== 200 || !r.json || !Array.isArray(r.json.lines)) return null;
+  cacheNinja.set(chave, { quando: Date.now(), dados: r.json });
+  return r.json;
+}
+async function tabelaEconomia(liga, tipo, forcar) {
+  const info = TIPOS_ECONOMIA[tipo];
+  if (!info) return { ok: false, error: 'Essa categoria da economia não existe.' };
+  if (forcar) {
+    cacheNinja.delete(liga + '|' + tipo);
+    cacheNinja.delete('stash|' + liga + '|' + tipo);
+  }
+  let dados = info.unico ? await overviewUnicos(liga, tipo) : await overviewNinja(liga, tipo);
+  if (info.unico && (!dados || !dados.lines.length) && tipo === 'UniqueTablets') dados = await overviewUnicos(liga, 'PrecursorTablets');
+  if (!dados) return { ok: false, error: 'Não consegui ler essa tabela no poe.ninja.' };
+  const pt = await nomesEmPortugues();
+  const porId = new Map((dados.items || []).map(i => [i.id, i]));
+  const rates = (dados.core && dados.core.rates) || {};
+  const linhas = (dados.lines || []).map(l => {
+    if (info.unico) {
+      return {
+        id: l.detailsId || l.name,
+        nome: l.name || '',
+        pt: pt.get(l.name) || '',
+        base: l.baseType || '',
+        icone: iconeEconomia(l.icon),
+        valor: Number(l.primaryValue) || 0,
+        anuncios: Number(l.listingCount) || 0,
+        nivel: Number(l.levelRequired) || 0,
+        corrompido: !!l.corrupted,
+        spark: l.sparkLine ? { change: l.sparkLine.totalChange, data: l.sparkLine.data || [] } : null
+      };
+    }
+    const item = porId.get(l.id) || {};
+    return {
+      id: l.id,
+      nome: item.name || l.id,
+      pt: pt.get(item.name) || '',
+      base: '',
+      icone: iconeEconomia(item.image),
+      valor: Number(l.primaryValue) || 0,
+      volume: Number(l.volumePrimaryValue) || 0,
+      spark: l.sparkline ? { change: l.sparkline.totalChange, data: l.sparkline.data || [] } : null
+    };
+  }).filter(l => l.nome);
+  await Promise.all(linhas.map(async linha => { linha.icone = await iconeEmbutido(linha.icone); }));
+  return { ok: true, unico: info.unico, rates, linhas, pagina: info.pagina };
+}
+ipcMain.handle('ligas-economia', async () => {
+  try {
+    const r = await requestJson('https://poe.ninja/poe2/api/economy/leagues');
+    const ligas = (Array.isArray(r.json) ? r.json : []).map(l => l && (l.name || l.id)).filter(Boolean);
+    if (!ligas.length) return { ok: false, ligas: [ligaAtual()] };
+    return { ok: true, ligas };
+  } catch (e) {
+    return { ok: false, ligas: [ligaAtual()] };
+  }
+});
+ipcMain.handle('tabela-economia', async (_event, liga, tipo, forcar) => {
+  try { return await tabelaEconomia(ligaEconomiaOk(liga), String(tipo || ''), !!forcar); }
+  catch (e) { return { ok: false, error: 'Não consegui ler a economia agora.' }; }
+});
+ipcMain.handle('abrir-economia-site', async (_event, liga, tipo) => {
+  const info = TIPOS_ECONOMIA[tipo];
+  if (!info) return { ok: false };
+  const slug = ligaEconomiaOk(liga).toLowerCase().replace(/[^a-z0-9]+/g, '');
+  await shell.openExternal('https://poe.ninja/poe2/economy/' + slug + '/' + info.pagina);
+  return { ok: true };
+});
+ipcMain.handle('abrir-trade-unico', async (_event, liga, nome, base) => {
+  const item = String(nome || '').trim().slice(0, 80);
+  if (!item) return { ok: false };
+  const query = { status: { option: 'securable' }, name: item };
+  const tipo = String(base || '').trim().slice(0, 80);
+  if (tipo) query.type = tipo;
+  const url = 'https://www.pathofexile.com/trade2/search/poe2/' + encodeURIComponent(ligaEconomiaOk(liga)) + '?q=' + encodeURIComponent(JSON.stringify({ query, sort: { price: 'asc' } }));
+  await shell.openExternal(url);
+  return { ok: true };
+});
+
+// ---- Filtro: lê a pasta do jogo e grava um arquivo novo ----
+const ID_FILTRO = /^(online|local):[^\\/:*?"<>|\r\n]{1,120}$/;
+let cacheBasesFiltro = { quando: 0, mapa: null };
+let filtroAberto = null;
+let ultimoTextoCopiado = '';
+
+function pastasDoJogo() {
+  const documentos = app.getPath('documents');
+  const casa = app.getPath('home');
+  return [
+    path.join(documentos, 'My Games', 'Path of Exile 2'),
+    path.join(casa, 'Documents', 'My Games', 'Path of Exile 2'),
+    path.join(casa, 'Documentos', 'My Games', 'Path of Exile 2'),
+    path.join(casa, 'OneDrive', 'Documents', 'My Games', 'Path of Exile 2'),
+    path.join(casa, 'OneDrive', 'Documentos', 'My Games', 'Path of Exile 2')
+  ];
+}
+function pastaDoJogo() {
+  for (const pasta of pastasDoJogo()) {
+    try { if (fs.statSync(pasta).isDirectory()) return pasta; } catch (e) { /* tenta a próxima */ }
+  }
+  return '';
+}
+function arquivoEstadoFiltro() { return path.join(app.getPath('userData'), 'filtros-ajustes.json'); }
+function lerEstadoFiltro() {
+  try {
+    const s = JSON.parse(fs.readFileSync(arquivoEstadoFiltro(), 'utf8')) || {};
+    const byBase = {};
+    if (s.byBase && typeof s.byBase === 'object') {
+      for (const [id, ov] of Object.entries(s.byBase).slice(0, 80)) if (ID_FILTRO.test(id)) byBase[id] = Filtro.limparAjustes(ov);
+    }
+    return { base: ID_FILTRO.test(s.base) ? s.base : '', byBase };
+  } catch (e) {
+    return { base: '', byBase: {} };
+  }
+}
+function gravarEstadoFiltro(estado) {
+  const tmp = arquivoEstadoFiltro() + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify({ base: estado.base, byBase: estado.byBase }));
+  fs.renameSync(tmp, arquivoEstadoFiltro());
+}
+function listarFiltrosJogo() {
+  const dir = pastaDoJogo();
+  if (!dir) return { ok: false, error: 'Não achei a pasta do Path of Exile 2 em Documentos.', filtros: [] };
+  const filtros = [];
+  try {
+    for (const nome of fs.readdirSync(path.join(dir, 'OnlineFilters'))) {
+      if (!/^[\w.-]{1,80}$/.test(nome)) continue;
+      try {
+        const cabeca = fs.readFileSync(path.join(dir, 'OnlineFilters', nome), 'utf8').slice(0, 2000);
+        if (!/#realm:poe2/i.test(cabeca)) continue;
+        const m = /^#name:(.*)$/m.exec(cabeca);
+        filtros.push({ id: 'online:' + nome, nome: ((m && m[1].trim()) || nome).slice(0, 80), online: true });
+      } catch (e) { /* arquivo ilegível */ }
+    }
+  } catch (e) { /* sem filtros online */ }
+  try {
+    for (const nome of fs.readdirSync(dir)) {
+      if (!/\.filter$/i.test(nome) || /^Workbench - /i.test(nome)) continue;
+      filtros.push({ id: 'local:' + nome, nome: nome.replace(/\.filter$/i, '').slice(0, 80), online: false });
+    }
+  } catch (e) { /* pasta ilegível */ }
+  const estado = lerEstadoFiltro();
+  return { ok: true, filtros, atual: estado.base, pasta: dir };
+}
+function caminhoDoFiltro(id) {
+  const lista = listarFiltrosJogo();
+  const info = (lista.filtros || []).find(f => f.id === id);
+  const m = /^(online|local):(.+)$/.exec(String(id || ''));
+  if (!lista.pasta || !info || !m) throw new Error('Filtro não encontrado na pasta do jogo.');
+  return m[1] === 'online' ? path.join(lista.pasta, 'OnlineFilters', m[2]) : path.join(lista.pasta, m[2]);
+}
+async function basesDoFiltro() {
+  if (cacheBasesFiltro.mapa && Date.now() - cacheBasesFiltro.quando < 30 * 60 * 1000) return cacheBasesFiltro.mapa;
+  const mapa = new Map();
+  const classes = Filtro.EQUIPAMENTOS.concat(['Pinnacle Keys']);
+  for (let i = 0; i < classes.length; i += 4) {
+    const lote = classes.slice(i, i + 4);
+    await Promise.all(lote.map(async cls => {
+      const slug = cls.replace(/ /g, '_');
+      try {
+        const us = await paginaDaClasseAoVivo('us', slug);
+        let ptPorSlug = new Map();
+        try {
+          const br = await paginaDaClasseAoVivo('br', slug);
+          ptPorSlug = new Map(Filtro.basesDaPagina(br).map(b => [b.slug, b.nome]));
+        } catch (e) { /* o nome em inglês continua na lista */ }
+        mapa.set(cls, Filtro.basesDaPagina(us).map(b => Object.assign({}, b, { pt: ptPorSlug.get(b.slug) || '' })));
+      } catch (e) {
+        mapa.set(cls, []);
+      }
+    }));
+  }
+  cacheBasesFiltro = { quando: Date.now(), mapa };
+  return mapa;
+}
+function itensParaTela(model, pt) {
+  const classePt = {
+    'Body Armours': 'Peitorais', Helmets: 'Elmos', Gloves: 'Luvas', Boots: 'Botas',
+    'Tower Shields': 'Escudos torre', Targes: 'Tarjas', 'Crest Shields': 'Escudos-brasão', Bucklers: 'Broquéis',
+    Foci: 'Focos', Quivers: 'Aljavas', Amulets: 'Amuletos', Rings: 'Anéis', Belts: 'Cintos', Jewels: 'Joias',
+    Charms: 'Patuás', 'Life Flasks': 'Frascos de vida', 'Mana Flasks': 'Frascos de mana',
+    'One Hand Maces': 'Maças de uma mão', 'Two Hand Maces': 'Maças de duas mãos', Quarterstaves: 'Bordões',
+    Spears: 'Lanças', Sceptres: 'Cetros', Staves: 'Cajados', Wands: 'Varinhas', Bows: 'Arcos', Crossbows: 'Bestas',
+    Talismans: 'Talismãs', 'One Hand Swords': 'Espadas de uma mão', 'Two Hand Swords': 'Espadas de duas mãos',
+    Daggers: 'Adagas', Traps: 'Armadilhas', Flails: 'Mangotes', 'One Hand Axes': 'Machados de uma mão',
+    'Two Hand Axes': 'Machados de duas mãos', Claws: 'Garras'
+  };
+  const raridade = { rare: 'Raro', magic: 'Mágico', normal: 'Normal' };
+  return [...model.items.values()].map(it => {
+    const saida = {
+      name: it.name, cat: it.cat, type: it.type, tier: it.tier, show: it.show, style: it.style,
+      rarity: it.rarity || '', ord: it.ord || 0, sub: !!it.gear && !!it.gear.base
+    };
+    if (it.gear && it.gear.base) {
+      saida.gear = it.gear;
+      saida.group = it.group;
+      saida.hl = !!it.hl;
+      saida.nivel = it.nivel || 0;
+      saida.defesa = it.defesa || '';
+      saida.nomeVisivel = it.gear.base;
+      saida.pt = it.pt || pt.get(it.gear.base) || '';
+      saida.rotulo = saida.pt || it.gear.base;
+    } else if (it.gear) {
+      saida.gear = it.gear;
+      saida.rotulo = (classePt[it.gear.cls] || it.gear.cls) + ' · ' + (raridade[it.gear.rarity] || it.gear.rarity);
+      saida.nomeVisivel = saida.rotulo;
+    } else if (it.way) {
+      saida.rotulo = 'Waystone ' + it.way;
+      saida.nomeVisivel = saida.rotulo;
+    } else {
+      saida.nomeVisivel = it.name;
+      saida.pt = pt.get(it.name) || '';
+      saida.rotulo = saida.pt || it.name;
+    }
+    return saida;
+  });
+}
+async function abrirFiltroJogo(id) {
+  const lista = listarFiltrosJogo();
+  const info = (lista.filtros || []).find(f => f.id === id);
+  if (!info) return { ok: false, error: lista.error || 'Escolha um filtro da pasta do jogo.' };
+  const arquivo = caminhoDoFiltro(id);
+  const texto = Filtro.textoOriginal(fs.readFileSync(arquivo, 'utf8'));
+  const bases = await basesDoFiltro();
+  const model = Filtro.montarModelo(Filtro.parseFiltro(texto), bases);
+  if (!model.items.size) return { ok: false, error: 'Esse filtro não tem itens que o Workbench saiba ajustar.' };
+  const pt = await nomesEmPortugues();
+  filtroAberto = { id, nome: info.nome, texto, model };
+  const estado = lerEstadoFiltro();
+  estado.base = id;
+  try { gravarEstadoFiltro(estado); } catch (e) { /* segue sem salvar a escolha */ }
+  return {
+    ok: true,
+    id,
+    nome: info.nome,
+    saida: Filtro.nomeDoArquivo(info.nome),
+    ajustes: estado.byBase[id] || {},
+    tiers: Object.fromEntries(model.tiers),
+    itens: itensParaTela(model, pt)
+  };
+}
+function gravarFiltroNovo(info, textoBase, model, ajustes) {
+  const pasta = pastaDoJogo();
+  if (!pasta) throw new Error('Não achei a pasta do Path of Exile 2.');
+  const limpos = Filtro.limparAjustes(ajustes, model);
+  const gerado = Filtro.gerarFiltro(textoBase, model, limpos);
+  const arquivo = path.join(pasta, Filtro.nomeDoArquivo(info.nome));
+  const novo = !fs.existsSync(arquivo);
+  const tmp = arquivo + '.tmp';
+  fs.writeFileSync(tmp, gerado.text, 'utf8');
+  fs.renameSync(tmp, arquivo);
+  return { arquivo: path.basename(arquivo), count: gerado.count, novo, ajustes: limpos };
+}
+ipcMain.handle('listar-filtros-jogo', () => listarFiltrosJogo());
+ipcMain.handle('abrir-filtro-jogo', async (_event, id) => {
+  try { return await abrirFiltroJogo(String(id || '')); }
+  catch (e) { return { ok: false, error: e.message || 'Não consegui ler esse filtro.' }; }
+});
+ipcMain.handle('salvar-filtro-jogo', async (_event, id, ajustes) => {
+  try {
+    const aberto = await abrirFiltroJogo(String(id || ''));
+    if (!aberto.ok) return aberto;
+    const gravado = gravarFiltroNovo({ nome: filtroAberto.nome }, filtroAberto.texto, filtroAberto.model, ajustes);
+    const estado = lerEstadoFiltro();
+    estado.byBase[filtroAberto.id] = Filtro.limparAjustes(ajustes);
+    estado.base = filtroAberto.id;
+    gravarEstadoFiltro(estado);
+    return { ok: true, arquivo: gravado.arquivo, novo: gravado.novo, count: gravado.count };
+  } catch (e) {
+    return { ok: false, error: e.message || 'Não consegui salvar o filtro.' };
+  }
+});
+ipcMain.handle('levar-ajustes-filtro', async (_event, id, ajustes, modo) => {
+  try {
+    if (!filtroAberto) return { ok: false, error: 'Escolha um filtro primeiro.' };
+    if (id === filtroAberto.id) return { ok: false, error: 'Escolha outro filtro.' };
+    const origem = filtroAberto.id;
+    const destino = await abrirFiltroJogo(String(id || ''));
+    if (!destino.ok) return destino;
+    const estado = lerEstadoFiltro();
+    const meus = Filtro.limparAjustes(ajustes);
+    const juntos = modo === 'replace' ? meus : Object.assign({}, estado.byBase[id] || {}, meus);
+    const gravado = gravarFiltroNovo({ nome: filtroAberto.nome }, filtroAberto.texto, filtroAberto.model, juntos);
+    estado.byBase[id] = Filtro.limparAjustes(juntos, filtroAberto.model);
+    estado.base = origem;
+    gravarEstadoFiltro(estado);
+    await abrirFiltroJogo(origem);
+    return { ok: true, arquivo: gravado.arquivo, novo: gravado.novo };
+  } catch (e) {
+    return { ok: false, error: e.message || 'Não consegui levar os ajustes.' };
+  }
+});
+ipcMain.handle('abrir-pasta-filtros', async () => {
+  const pasta = pastaDoJogo();
+  if (!pasta) return { ok: false };
+  await shell.openPath(pasta);
+  return { ok: true };
+});
+ipcMain.handle('apagar-filtro-jogo', (_event, id) => {
+  try {
+    const lista = listarFiltrosJogo();
+    const info = (lista.filtros || []).find(f => f.id === String(id || ''));
+    if (!lista.pasta || !info) return { ok: false, error: 'Esse filtro já não está na pasta do jogo.' };
+    const arquivo = caminhoDoFiltro(info.id);
+    const raiz = path.resolve(lista.pasta);
+    const alvo = path.resolve(arquivo);
+    if (alvo !== raiz && !alvo.startsWith(raiz + path.sep)) return { ok: false, error: 'Não consegui apagar esse filtro.' };
+    fs.unlinkSync(alvo);
+    const gerado = path.join(lista.pasta, Filtro.nomeDoArquivo(info.nome));
+    if (path.resolve(gerado).startsWith(raiz + path.sep) && fs.existsSync(gerado)) fs.unlinkSync(gerado);
+    const estado = lerEstadoFiltro();
+    delete estado.byBase[info.id];
+    if (estado.base === info.id) estado.base = '';
+    try { gravarEstadoFiltro(estado); } catch (e) { /* o arquivo já saiu */ }
+    if (filtroAberto && filtroAberto.id === info.id) filtroAberto = null;
+    return { ok: true, nome: info.nome, online: !!info.online };
+  } catch (e) {
+    return { ok: false, error: 'Não consegui apagar esse filtro. Feche o jogo se ele estiver usando o arquivo.' };
+  }
+});
+ipcMain.handle('ler-item-filtro', async () => {
+  if (lendoItem) return { ok: false, error: 'Espere a leitura que já está em andamento.' };
+  lendoItem = true;
+  try {
+    const copia = await copiarItemSobMouse();
+    if (!copia.ok) return { ok: false, error: copia.motivo === 'jogo' ? 'Abra o Path of Exile 2 e passe o mouse no item.' : 'Não consegui copiar o item. Passe o mouse nele e tente de novo.' };
+    const item = ItemCopia.parseItem(copia.texto);
+    if (!item) return { ok: false, error: 'O texto copiado não é um item do jogo.' };
+    return { ok: true, nome: item.nome, base: item.base, raridade: item.raridade, classe: item.classe };
+  } finally {
+    lendoItem = false;
+  }
+});
+// ---- Comandos do jogo: a tecla só vale com o PoE2 na frente ----
+let teclasComando = [];
+let jogoNaFrente = false;
+let digitandoComando = false;
+let atalhosPausados = false;
+
+function listaComandos() {
+  return Comandos.normalizar(lerConfig().comandos);
+}
+function gravarComandos(lista) {
+  const cfg = lerConfig();
+  cfg.comandos = Comandos.paraSalvar(lista);
+  salvarConfig(cfg);
+}
+function dadosComandos() {
+  return { ok: true, lista: listaComandos() };
+}
+function soltarTeclasComando() {
+  for (const tecla of teclasComando) {
+    try { globalShortcut.unregister(tecla); } catch (e) { /* já solta */ }
+  }
+  teclasComando = [];
+}
+function ligarTeclasComando() {
+  soltarTeclasComando();
+  if (atalhosPausados) return;
+  const reservadas = new Set(Object.values(atalhosSalvos()));
+  for (const comando of listaComandos()) {
+    if (!comando.tecla || reservadas.has(comando.tecla)) continue;
+    try {
+      if (globalShortcut.register(comando.tecla, () => { executarComando(comando.id); })) teclasComando.push(comando.tecla);
+    } catch (e) { /* tecla ocupada */ }
+  }
+}
+function pedirAjudante(linha, prazoMs) {
+  return comAjudante(() => iniciarAjudanteCopia().then(() => new Promise((resolve, reject) => {
+    if (!ajudanteCopia || ajudanteCopia.exitCode != null) return reject(new Error('ajudante ausente'));
+    const prazo = setTimeout(() => {
+      falharEsperaCopia(new Error('ajudante lento'));
+      encerrarAjudanteCopia();
+    }, prazoMs || 6000);
+    esperaCopia = {
+      resolve: valor => { clearTimeout(prazo); resolve(valor); },
+      reject: erro => { clearTimeout(prazo); reject(erro); }
+    };
+    ajudanteCopia.stdin.write(linha + '\n');
+  })));
+}
+async function jogoEstaNaFrente() {
+  if (esperaCopia || lendoItem || digitandoComando) return jogoNaFrente;
+  try {
+    return (await pedirAjudante('FRENTE', 2000)) === 'SIM';
+  } catch (e) {
+    return false;
+  }
+}
+async function executarComando(id) {
+  if (digitandoComando || lendoItem) return;
+  const comando = listaComandos().find(c => c.id === id);
+  const plano = comando && Comandos.plano(comando.texto);
+  if (!plano) return;
+  digitandoComando = true;
+  const anterior = clipboard.readText();
+  try {
+    clipboard.writeText(plano.texto);
+    const modo = plano.como === 'inicio' ? 'INICIO' : plano.como === 'fim' ? 'FIM' : 'SIMPLES';
+    await pedirAjudante('CHAT ' + modo, 6000);
+  } catch (e) { /* o jogo não recebeu o comando */ }
+  finally {
+    clipboard.writeText(anterior);
+    ultimoTextoCopiado = anterior;
+    digitandoComando = false;
+  }
+}
+function vigiarJogoComandos() {
+  setInterval(async () => {
+    const temTecla = listaComandos().some(c => c.tecla);
+    const frente = temTecla ? await jogoEstaNaFrente() : false;
+    if (frente === jogoNaFrente) return;
+    jogoNaFrente = frente;
+    if (frente) ligarTeclasComando();
+    else if (!digitandoComando) soltarTeclasComando();
+    else jogoNaFrente = true;
+  }, 300);
+}
+ipcMain.handle('listar-comandos', () => dadosComandos());
+ipcMain.handle('adicionar-comando', (_event, texto) => {
+  const lista = listaComandos();
+  if (lista.filter(c => !c.pronto).length >= Comandos.MAX) return { ok: false, error: 'A lista já tem 40 comandos. Remova algum antes.', lista };
+  const limpo = Comandos.limparTexto(texto);
+  if (!limpo) return { ok: false, error: 'Escreva o comando.', lista };
+  if (!Comandos.plano(limpo)) return { ok: false, error: 'Use @last só no começo ou no fim do comando.', lista };
+  lista.push({ id: 'c' + Date.now().toString(36), texto: limpo, nome: '', pronto: false, tecla: '' });
+  gravarComandos(lista);
+  return dadosComandos();
+});
+ipcMain.handle('tirar-comando', (_event, id) => {
+  const lista = listaComandos();
+  const i = lista.findIndex(c => c.id === String(id || ''));
+  if (i < 0) return { ok: false, error: 'Comando não encontrado.', lista };
+  if (lista[i].pronto) lista[i].tecla = '';
+  else lista.splice(i, 1);
+  gravarComandos(lista);
+  if (jogoNaFrente) ligarTeclasComando();
+  return dadosComandos();
+});
+ipcMain.handle('definir-tecla-comando', (_event, id, tecla) => {
+  const lista = listaComandos();
+  const i = lista.findIndex(c => c.id === String(id || ''));
+  const nova = String(tecla || '');
+  if (i < 0) return { ok: false, error: 'Comando não encontrado.', lista };
+  if (!Comandos.teclaOk(nova)) return { ok: false, error: 'Use F1 a F24, ou Ctrl, Alt ou Shift junto com outra tecla.', lista };
+  const atalhos = atalhosSalvos();
+  if (atalhos.peca === nova || atalhos.preco === nova) return { ok: false, error: 'Essa tecla já é o atalho de Craft ou de Preço.', lista };
+  const outro = lista.find((c, n) => n !== i && c.tecla === nova);
+  if (outro) return { ok: false, error: 'Essa tecla já é de outro comando.', lista };
+  let livre = teclasComando.includes(nova);
+  if (!livre) {
+    try { livre = globalShortcut.register(nova, () => {}); } catch (e) { livre = false; }
+    if (livre) globalShortcut.unregister(nova);
+  }
+  if (!livre) return { ok: false, error: 'Essa tecla já está em uso por outro programa.', lista };
+  lista[i].tecla = nova;
+  gravarComandos(lista);
+  if (jogoNaFrente) ligarTeclasComando();
+  return dadosComandos();
 });

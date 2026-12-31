@@ -17,6 +17,10 @@
     <button type="button" class="on" data-vista="anuncios" title="Anúncios"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-6.1 6.1a2 2 0 0 1-2.8 0l-7-7a2 2 0 0 1-.6-1.4Z"/><circle cx="8" cy="8" r="1.3"/></svg><span class="rotulo">Anúncios</span><span class="conta-nav" id="navAnuncios"></span></button>
     <button type="button" data-vista="vendidos" title="Vendeu / saiu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/></svg><span class="rotulo">Vendeu / saiu</span><span class="conta-nav" id="navVendidos"></span></button>
     <button type="button" data-vista="craft" title="Craft"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4.5 19 9l-8.5 8.5H6v-4.5Z"/><path d="m12.5 6.5 4 4"/></svg><span class="rotulo">Craft</span></button>
+    <button type="button" data-vista="preco" title="Preço"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v10"/><path d="M9.5 9.2c.6-.8 1.5-1.2 2.5-1.2 1.5 0 2.6.8 2.6 2s-1 1.8-2.6 2.2-2.6.9-2.6 2.2 1.2 2.1 2.7 2.1c1.1 0 2-.4 2.6-1.2"/></svg><span class="rotulo">Preço</span></button>
+    <button type="button" data-vista="economia" title="Economia"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9"/><path d="M10 19V5"/><path d="M16 19v-7"/><path d="M22 19H2"/></svg><span class="rotulo">Economia</span></button>
+    <button type="button" data-vista="filtro" title="Filtro"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4 2v-8.5Z"/></svg><span class="rotulo">Filtro</span></button>
+    <button type="button" data-vista="config" title="Configurações"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 7.2l1.9 1.1M17.3 15.7l1.9 1.1M4.8 16.8l1.9-1.1M17.3 8.3l1.9-1.1"/></svg><span class="rotulo">Configurações</span></button>
   </nav>
   <div class="base">
     <button type="button" id="versaoNova" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4.5 20h15"/></svg><span class="rotulo"><strong id="versaoNovaTitulo"></strong><span id="versaoNovaAcao">Atualizar agora</span></span></button>
@@ -102,6 +106,20 @@
         <p class="craft-nota">Fechar a janela deixa o Workbench na bandeja, com os atalhos ativos. Para encerrar, use Sair no ícone da bandeja.</p>
       </div>
     </section>
+    <section class="vista oculto" id="vistaPreco">
+      <div class="craft-corpo">
+        <p class="craft-passo">No jogo, passe o mouse no item e aperte <b id="atalhoPrecoTexto">F8</b>.</p>
+        <div class="craft-atalhos">
+          <p class="craft-atalhos-titulo">Atalhos</p>
+          <p class="craft-nota">Se outro programa já usa a combinação, escolha outra. Clique no atalho e aperte F1 a F12, ou uma tecla junto com Ctrl, Alt ou Shift.</p>
+          <div class="craft-atalho"><span>Ver o preço do item sob o mouse</span><button type="button" id="atalhoPreco">F8</button></div>
+          <p id="atalhoPrecoEstado" class="craft-nota" hidden></p>
+        </div>
+      </div>
+    </section>
+    <section class="vista oculto" id="vistaEconomia"></section>
+    <section class="vista oculto" id="vistaFiltro"></section>
+    <section class="vista oculto" id="vistaConfig"></section>
 </main>
 <footer class="rodape">
   <span id="rodConta"></span>
@@ -122,6 +140,11 @@
   <button type="button" class="principal" id="bauGuia">Mostrar em cima do jogo</button>
 </dialog>
 <script src="bau.js"></script>
+<script src="filtro.js"></script>
+<script src="economia-tela.js"></script>
+<script src="filtro-tela.js"></script>
+<script src="comandos.js"></script>
+<script src="comandos-tela.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const moedaPt = { exalted:'Exalted', chaos:'Chaos', divine:'Divine', regal:'Regal', alch:'Alchemy', alchemy:'Alchemy', vaal:'Vaal', aug:'Augmentation', transmute:'Transmutation', annul:'Annulment', mirror:'Mirror' };
@@ -163,8 +186,8 @@ function carregando(ligado) {
   document.body.setAttribute('aria-busy', cargas ? 'true' : 'false');
 }
 const comparacoes = {};
-const titulos = { anuncios:'Anúncios', vendidos:'Vendeu / saiu', conta:'Conta', craft:'Craft' };
-const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista hoje', conta:'Sua conta e a liga da consulta', craft:'Modificadores da peça sob o mouse' };
+const titulos = { anuncios:'Anúncios', vendidos:'Vendeu / saiu', conta:'Conta', craft:'Craft', preco:'Preço', economia:'Economia', filtro:'Filtro', config:'Configurações' };
+const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'O que saiu da lista hoje', conta:'Sua conta e a liga da consulta', craft:'Modificadores da peça sob o mouse', preco:'Preço do item sob o mouse', economia:'Preços do poe.ninja na liga escolhida', filtro:'Como cada item aparece no chão', config:'Comandos do jogo e teclas' };
 let horaBusca = 0;
 function atualizarRodape() {
   const temNome = !!$('conta').value.trim();
@@ -308,16 +331,21 @@ function posicionarEntrada() {
   const listaVisivel = vista === 'anuncios' || vista === 'vendidos' || vista === 'conta';
   document.body.classList.toggle('entrada-centro', noCentro);
   $('painelEntrada').classList.toggle('oculto', !noCentro);
-  $('atualizar').hidden = noCentro || !buscaFeita || vista === 'craft';
+  const outra = vista === 'craft' || vista === 'preco' || vista === 'economia' || vista === 'filtro' || vista === 'config';
+  $('atualizar').hidden = noCentro || !buscaFeita || outra;
   $('lista').classList.toggle('oculto', noCentro);
-  document.querySelector('.linha-status').classList.toggle('oculto', vista === 'craft' || !listaVisivel);
-  $('retirados').classList.toggle('oculto', vista === 'craft');
+  document.querySelector('.linha-status').classList.toggle('oculto', outra || !listaVisivel);
+  $('retirados').classList.toggle('oculto', outra);
 }
 function trocarVista(nome) {
   document.querySelectorAll('button[data-vista]').forEach(b => b.classList.toggle('on', b.dataset.vista === nome));
   $('vistaAnuncios').classList.toggle('oculto', nome !== 'anuncios');
   $('vistaVendidos').classList.toggle('oculto', nome !== 'vendidos');
   $('vistaCraft').classList.toggle('oculto', nome !== 'craft');
+  $('vistaPreco').classList.toggle('oculto', nome !== 'preco');
+  $('vistaEconomia').classList.toggle('oculto', nome !== 'economia');
+  $('vistaFiltro').classList.toggle('oculto', nome !== 'filtro');
+  $('vistaConfig').classList.toggle('oculto', nome !== 'config');
   $('tituloVista').textContent = titulos[nome] || 'Anúncios';
   $('subVista').textContent = subtitulos[nome] || '';
   document.body.dataset.vista = nome;
@@ -610,18 +638,22 @@ async function buscar() {
   } finally { buscando = false; $('buscar').disabled = $('atualizar').disabled = false; carregando(false); posicionarEntrada(); }
 }
 document.querySelectorAll('button[data-vista]').forEach(btn => btn.addEventListener('click', () => trocarVista(btn.dataset.vista)));
-const botoesAtalho = { peca: $('atalhoPeca') };
+const botoesAtalho = { peca: $('atalhoPeca'), preco: $('atalhoPreco') };
 let capturandoAtalho = '';
 const modsAtalho = { ctrl: false, alt: false, shift: false };
 function mostrarAtalhos(dados) {
   if (!dados || !dados.textos) return;
   $('atalhoPecaTexto').textContent = dados.textos.peca;
+  $('atalhoPrecoTexto').textContent = dados.textos.preco;
   Object.keys(botoesAtalho).forEach(chave => {
     if (capturandoAtalho !== chave) botoesAtalho[chave].textContent = dados.textos[chave];
   });
   const ocupados = Object.keys(dados.ok || {}).filter(chave => dados.ok[chave] === false).map(chave => dados.textos[chave]);
+  const textoOcupado = ocupados.length ? ocupados.join(', ') + ' já está em uso. Clique no atalho e escolha outra combinação.' : '';
   $('atalhoEstado').hidden = !ocupados.length;
-  $('atalhoEstado').textContent = ocupados.length ? ocupados.join(', ') + ' já está em uso. Clique no atalho e escolha outra combinação.' : '';
+  $('atalhoEstado').textContent = textoOcupado;
+  $('atalhoPrecoEstado').hidden = !ocupados.length;
+  $('atalhoPrecoEstado').textContent = textoOcupado;
 }
 async function encerrarCaptura() {
   capturandoAtalho = '';
@@ -635,6 +667,8 @@ Object.keys(botoesAtalho).forEach(chave => {
     botoesAtalho[chave].textContent = 'Aperte a combinação';
     $('atalhoEstado').hidden = false;
     $('atalhoEstado').textContent = 'Aperte a nova combinação. Esc cancela.';
+    $('atalhoPrecoEstado').hidden = false;
+    $('atalhoPrecoEstado').textContent = 'Aperte a nova combinação. Esc cancela.';
     await window.app.pausarAtalhos();
     botoesAtalho[chave].focus();
   });
@@ -657,6 +691,8 @@ document.addEventListener('keydown', async e => {
   else if (e.key.length === 1 && /[a-z0-9]/i.test(e.key)) tecla = e.key.toUpperCase();
   if (!tecla || (!partes.length && !/^F([1-9]|1[0-2])$/.test(tecla))) {
     $('atalhoEstado').textContent = 'Use F1 a F12, ou Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
+    $('atalhoPrecoEstado').hidden = false;
+    $('atalhoPrecoEstado').textContent = 'Use F1 a F12, ou Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
     return;
   }
   const qual = capturandoAtalho;
@@ -664,15 +700,20 @@ document.addEventListener('keydown', async e => {
   const res = await window.app.definirAtalho(qual, partes.length ? partes.join('+') + '+' + tecla : tecla);
   mostrarAtalhos(res);
   if (!res || !res.ok) {
-    $('atalhoEstado').hidden = false;
-    $('atalhoEstado').textContent = res && res.motivo === 'ocupado'
+    const falha = res && res.motivo === 'ocupado'
       ? (res.texto || 'Essa combinação') + ' já está em uso. Clique no atalho e escolha outra.'
       : res && res.motivo === 'repetido'
         ? 'Essa combinação já é outro atalho do Workbench. Escolha outra.'
         : 'Essa combinação não serve. Use F1 a F12, ou Ctrl, Alt ou Shift junto com uma letra, número ou F1 a F12.';
+    $('atalhoEstado').hidden = false;
+    $('atalhoEstado').textContent = falha;
+    $('atalhoPrecoEstado').hidden = false;
+    $('atalhoPrecoEstado').textContent = falha;
   } else {
     $('atalhoEstado').hidden = false;
     $('atalhoEstado').textContent = 'Atalho salvo.';
+    $('atalhoPrecoEstado').hidden = false;
+    $('atalhoPrecoEstado').textContent = 'Atalho salvo.';
   }
 });
 document.addEventListener('keyup', e => {

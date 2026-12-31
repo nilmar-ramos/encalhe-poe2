@@ -29,5 +29,20 @@ contextBridge.exposeInMainWorld('app', {
   definirAtalho: (qual, acelerador) => ipcRenderer.invoke('definir-atalho', qual, acelerador),
   pausarAtalhos: () => ipcRenderer.invoke('pausar-atalhos'),
   retomarAtalhos: () => ipcRenderer.invoke('retomar-atalhos'),
-  aoAtalhos: callback => ipcRenderer.on('atalhos-atualizados', (_event, dados) => callback(dados))
+  aoAtalhos: callback => ipcRenderer.on('atalhos-atualizados', (_event, dados) => callback(dados)),
+  ligasEconomia: () => ipcRenderer.invoke('ligas-economia'),
+  tabelaEconomia: (liga, tipo, forcar) => ipcRenderer.invoke('tabela-economia', liga, tipo, forcar),
+  abrirEconomiaSite: (liga, tipo) => ipcRenderer.invoke('abrir-economia-site', liga, tipo),
+  abrirTradeUnico: (liga, nome, base) => ipcRenderer.invoke('abrir-trade-unico', liga, nome, base),
+  listarFiltrosJogo: () => ipcRenderer.invoke('listar-filtros-jogo'),
+  abrirFiltroJogo: id => ipcRenderer.invoke('abrir-filtro-jogo', id),
+  salvarFiltroJogo: (id, ajustes) => ipcRenderer.invoke('salvar-filtro-jogo', id, ajustes),
+  levarAjustesFiltro: (id, ajustes, modo) => ipcRenderer.invoke('levar-ajustes-filtro', id, ajustes, modo),
+  abrirPastaFiltros: () => ipcRenderer.invoke('abrir-pasta-filtros'),
+  apagarFiltroJogo: id => ipcRenderer.invoke('apagar-filtro-jogo', id),
+  lerItemFiltro: () => ipcRenderer.invoke('ler-item-filtro'),
+  listarComandos: () => ipcRenderer.invoke('listar-comandos'),
+  adicionarComando: texto => ipcRenderer.invoke('adicionar-comando', texto),
+  tirarComando: id => ipcRenderer.invoke('tirar-comando', id),
+  definirTeclaComando: (id, tecla) => ipcRenderer.invoke('definir-tecla-comando', id, tecla)
 });

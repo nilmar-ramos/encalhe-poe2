@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Preço da peça</title>
+<link rel="stylesheet" href="tema.css">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:transparent; color:var(--texto); font:16px/1.4 var(--corpo); }
+  * { scrollbar-width:thin; scrollbar-color:var(--borda) transparent; }
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--borda); border-radius:999px; }
+  #painel { position:relative; margin:8px; height:calc(100% - 16px); display:flex; flex-direction:column; overflow:hidden; background:var(--painel); border:1px solid var(--borda-viva); border-radius:12px; box-shadow:0 12px 28px rgba(0,0,0,.45); }
+  header { display:flex; align-items:flex-start; gap:12px; padding:12px 16px 10px; background:var(--painel-2); border-bottom:1px solid var(--borda); }
+  header .arrastar { flex:1; min-width:0; -webkit-app-region:drag; cursor:move; user-select:none; }
+  h1 { margin:0; font:700 13px/1.2 var(--titulo); color:var(--ouro); letter-spacing:.04em; }
+  #peca { margin:4px 0 0; font:700 26px/1.1 var(--titulo); color:var(--ouro-claro); }
+  #meta { margin:4px 0 0; color:var(--fraco); }
+  header .fechar { -webkit-app-region:no-drag; flex:none; }
+  #corpo { min-height:0; flex:1; display:flex; flex-direction:column; gap:10px; padding:10px 16px 16px; overflow:hidden; }
+  #aviso { margin:0; color:var(--fraco); }
+  #aviso.erro { color:var(--tirar); }
+  .preco-grande { margin:0; font:700 32px/1.1 var(--titulo); color:var(--ouro-claro); }
+  .sub { margin:4px 0 0; color:var(--fraco); }
+  #grade { min-height:0; flex:1; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); gap:0; overflow:hidden; }
+  #modsCol, #listaCol { min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+  #modsCol { padding-right:14px; border-right:1px solid var(--borda); }
+  #listaCol { padding-left:16px; }
+  h2 { margin:0 0 8px; font:700 14px/1.2 var(--titulo); color:var(--ouro); }
+  #mods, #anuncios { min-height:0; flex:1; overflow:auto; padding-right:10px; }
+  .mod { display:grid; grid-template-columns:auto minmax(0,1fr) 88px; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--linha); }
+  .mod input[type="number"] { width:100%; box-sizing:border-box; padding:6px 8px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.2 var(--corpo); }
+  .mod .sem { color:var(--fraco); font-size:13px; }
+  .filtros { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:0 0 8px; }
+  .filtros label { display:flex; align-items:center; gap:6px; }
+  .filtros input[type="number"] { width:64px; padding:6px 8px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.2 var(--corpo); }
+  .anuncio { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 10px; padding:8px 0; border-top:1px solid var(--linha); }
+  .anuncio b { grid-row:1 / 3; align-self:center; color:var(--ouro-claro); }
+  .anuncio span { color:var(--fraco); font-size:14px; }
+  .acoes { display:flex; justify-content:flex-end; gap:8px; flex:none; }
+  button { padding:7px 12px; border:1px solid var(--borda); border-radius:8px; background:var(--painel-2); color:var(--texto); cursor:pointer; font-weight:700; }
+  button.abrir { border-color:var(--borda-viva); background:var(--brasa-2); color:#fff; }
+  #puxar { position:absolute; right:6px; bottom:6px; width:22px; height:22px; cursor:nwse-resize; -webkit-app-region:no-drag; z-index:3; }
+  #puxar::before, #puxar::after { content:""; position:absolute; right:3px; bottom:3px; border-right:2px solid var(--borda-viva); border-bottom:2px solid var(--borda-viva); }
+  #puxar::before { width:12px; height:12px; }
+  #puxar::after { width:7px; height:7px; }
+  @media (max-width: 860px) {
+    #grade { grid-template-columns:1fr; }
+    #modsCol { padding:0 0 10px; border-right:0; border-bottom:1px solid var(--borda); }
+    #listaCol { padding:10px 0 0; }
+  }
+</style>
+</head>
+<body>
+  <div id="painel">
+    <header>
+      <div class="arrastar">
+        <h1>Preço da peça</h1>
+        <p id="peca">Peça sob o mouse</p>
+        <p id="meta"></p>
+      </div>
+      <button type="button" class="fechar" id="fechar">Fechar</button>
+    </header>
+    <div id="corpo">
+      <p id="aviso">Lendo a peça.</p>
+      <p class="preco-grande" id="destaque" hidden></p>
+      <p class="sub" id="detalhe" hidden></p>
+      <div id="grade" hidden>
+        <div id="modsCol">
+          <h2>O que entra na busca</h2>
+          <div class="filtros">
+            <label>O anúncio precisa ter <input id="quantos" type="number" min="1" step="1"></label>
+            <label><input id="semCorr" type="checkbox"> Tirar os corrompidos</label>
+          </div>
+          <div id="mods"></div>
+        </div>
+        <div id="listaCol">
+          <h2>Mais baratos agora</h2>
+          <div id="anuncios"></div>
+        </div>
+      </div>
+      <div class="acoes">
+        <button type="button" id="buscar" hidden>Buscar de novo</button>
+        <button type="button" class="abrir" id="abrirSite" hidden>Abrir no trade</button>
+      </div>
+    </div>
+    <div id="puxar" title="Puxe para mudar o tamanho" aria-hidden="true"></div>
+  </div>
+  <script>
+    const escapar = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const peca = document.getElementById('peca');
+    const meta = document.getElementById('meta');
+    const aviso = document.getElementById('aviso');
+    const destaque = document.getElementById('destaque');
+    const detalhe = document.getElementById('detalhe');
+    const grade = document.getElementById('grade');
+    const modsEl = document.getElementById('mods');
+    const anunciosEl = document.getElementById('anuncios');
+    const quantos = document.getElementById('quantos');
+    const semCorr = document.getElementById('semCorr');
+    const buscarBtn = document.getElementById('buscar');
+    const abrirSite = document.getElementById('abrirSite');
+    const puxar = document.getElementById('puxar');
+    let dados = null;
+    let puxando = null;
+    function escolhaAtual() {
+      const mods = Array.from(modsEl.querySelectorAll('.mod')).map(linha => ({
+        i: Number(linha.dataset.i),
+        ligado: linha.querySelector('input[type="checkbox"]').checked,
+        minimo: linha.querySelector('input[type="number"]') ? Number(linha.querySelector('input[type="number"]').value) : null,
+        stat: linha.dataset.stat,
+        exato: linha.dataset.exato === '1'
+      }));
+      return {
+        mods,
+        quantos: Number(quantos.value) || mods.filter(m => m.ligado).length,
+        semCorrompido: semCorr.checked
+      };
+    }
+    function desenhar() {
+      const d = dados || {};
+      peca.textContent = d.titulo || 'Peça sob o mouse';
+      meta.textContent = d.texto || '';
+      aviso.textContent = d.aviso || '';
+      aviso.className = d.erro ? 'erro' : '';
+      aviso.hidden = !d.aviso;
+      destaque.hidden = !d.destaque;
+      destaque.textContent = d.destaque || '';
+      detalhe.hidden = !d.detalhe;
+      detalhe.textContent = d.detalhe || '';
+      const troca = d.modo === 'troca';
+      grade.hidden = troca || d.modo !== 'trade';
+      buscarBtn.hidden = d.modo !== 'trade' || !!d.lendo;
+      abrirSite.hidden = !d.url;
+      if (d.modo !== 'trade') return;
+      const mods = Array.isArray(d.mods) ? d.mods : [];
+      const ligados = mods.filter(m => m.ligado).length;
+      quantos.max = Math.max(1, ligados);
+      if (!quantos.value) quantos.value = String(Math.max(1, ligados));
+      semCorr.checked = d.semCorrompido !== false;
+      modsEl.innerHTML = mods.map(m => {
+        const campo = m.stat
+          ? '<input type="number" step="any" value="' + escapar(m.minimo == null ? '' : m.minimo) + '"' + (m.ligado ? '' : ' disabled') + '>'
+          : '<span class="sem">sem filtro</span>';
+        return '<label class="mod" data-i="' + m.i + '" data-stat="' + escapar(m.stat || '') + '" data-exato="' + (m.exato ? '1' : '0') + '">' +
+          '<input type="checkbox"' + (m.ligado ? ' checked' : '') + (m.stat ? '' : ' disabled') + '>' +
+          '<span>' + escapar(m.texto) + '</span>' + campo + '</label>';
+      }).join('') || '<p class="sub">Esta peça não mostrou modificadores para filtrar.</p>';
+      const lista = Array.isArray(d.anuncios) ? d.anuncios : [];
+      anunciosEl.innerHTML = lista.length
+        ? lista.map(a => '<div class="anuncio"><b>' + escapar(a.preco) + '</b><span>' + escapar(a.nome) + '</span><span>' + escapar(a.vendedor || '') + '</span></div>').join('')
+        : '<p class="sub">' + (d.lendo ? 'Buscando anúncios.' : 'Nenhum anúncio com esses filtros.') + '</p>';
+    }
+    function aplicar(d) {
+      const mudou = !dados || (d && d.titulo !== dados.titulo);
+      dados = d || {};
+      if (mudou || (d && d.quantos && !quantos.value)) quantos.value = d && d.quantos ? String(d.quantos) : '';
+      desenhar();
+    }
+    function fecharOverlay() {
+      try { if (window.preco && window.preco.fechar) window.preco.fechar(); } catch (e) {}
+      window.close();
+    }
+    async function buscarDeNovo() {
+      if (!window.preco || !window.preco.buscar) return;
+      buscarBtn.disabled = true;
+      aviso.hidden = false;
+      aviso.textContent = 'Buscando de novo.';
+      try { aplicar(await window.preco.buscar(escolhaAtual())); }
+      finally { buscarBtn.disabled = false; }
+    }
+    window.aplicarPreco = aplicar;
+    document.getElementById('fechar').addEventListener('click', fecharOverlay);
+    buscarBtn.addEventListener('click', buscarDeNovo);
+    abrirSite.addEventListener('click', () => { if (window.preco && window.preco.abrirSite) window.preco.abrirSite(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharOverlay(); });
+    modsEl.addEventListener('change', e => {
+      const linha = e.target.closest('.mod');
+      if (!linha) return;
+      const caixa = linha.querySelector('input[type="checkbox"]');
+      const num = linha.querySelector('input[type="number"]');
+      if (num) num.disabled = !caixa.checked;
+      const ligados = modsEl.querySelectorAll('.mod input[type="checkbox"]:checked').length;
+      quantos.max = Math.max(1, ligados);
+      if (Number(quantos.value) > ligados) quantos.value = String(Math.max(1, ligados));
+    });
+    puxar.addEventListener('mousedown', e => {
+      puxando = { x: e.screenX, y: e.screenY, w: window.outerWidth, h: window.outerHeight };
+      e.preventDefault();
+    });
+    window.addEventListener('mousemove', e => {
+      if (!puxando) return;
+      const largura = puxando.w + (e.screenX - puxando.x);
+      const altura = puxando.h + (e.screenY - puxando.y);
+      if (window.preco && window.preco.redimensionar) window.preco.redimensionar(largura, altura);
+    });
+    window.addEventListener('mouseup', () => { puxando = null; });
+    if (window.preco) {
+      window.preco.dados().then(d => {
+        aplicar(d);
+        window.preco.pronto();
+      }).catch(() => {});
+      if (window.preco.aoAtualizar) window.preco.aoAtualizar(() => window.preco.dados().then(aplicar).catch(() => {}));
+    } else {
+      aplicar({
+        titulo: 'Anel de Rubi',
+        texto: 'Anel · nível 80',
+        modo: 'trade',
+        aviso: '3 anúncios com compra imediata.',
+        destaque: '1 Exalted',
+        detalhe: 'Menor preço agora.',
+        mods: [
+          { i: 0, texto: '+40 de vida máxima', stat: 'explicit.stat_3299347043', minimo: 40, ligado: true },
+          { i: 1, texto: '+18% à resistência a dano de fogo', stat: 'explicit.stat_3372524247', minimo: 18, ligado: true }
+        ],
+        anuncios: [
+          { preco: '1 Exalted', nome: 'Anel firme', vendedor: 'Conta' },
+          { preco: '2 Exalted', nome: 'Anel vivo', vendedor: 'Conta' }
+        ],
+        url: 'https://www.pathofexile.com/trade2',
+        quantos: 2,
+        semCorrompido: true
+      });
+    }
+  </script>
+</body>
+</html>
