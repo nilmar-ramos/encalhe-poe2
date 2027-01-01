@@ -40,8 +40,13 @@ atalho e aperte outra tecla de F1 a F12, ou uma combinação com Ctrl, Alt ou Sh
 Em Preço, passe o mouse no item dentro do jogo e aperte F8.
 Moedas, essências, runas, fragmentos e gemas brutas mostram o preço
 de troca. Equipamentos buscam os anúncios de compra imediata no trade.
-Os preços aparecem em Exalted. Marque quais modificadores entram
+O preço do anúncio aparece como foi listado.
+Quando a moeda não é Exalted, a comparação em Exalted fica ao lado.
+Marque quais modificadores entram
 na busca e ajuste o mínimo com − e + ao lado da caixa.
+A primeira busca pede pelo menos o valor de cada atributo da peça.
+Se não achar anúncio, a busca pode pedir menos modificadores,
+sem baixar esses valores, e a janela mostra o que mudou.
 O botão abre a mesma busca no site oficial. Se F8 já estiver em uso,
 abra Preço e escolha outro atalho.
 Em Economia, Sinais lê os últimos 7 dias e separa queda com

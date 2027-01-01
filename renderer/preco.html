@@ -19,6 +19,12 @@
   #corpo { min-height:0; flex:1; display:flex; flex-direction:column; gap:10px; padding:12px 16px 16px; overflow:hidden; }
   #aviso { margin:0; color:var(--fraco); }
   #aviso.erro { color:var(--tirar); }
+  #carregando { display:flex; align-items:center; gap:10px; margin:0; color:var(--fraco); }
+  #carregando[hidden] { display:none; }
+  .spin { width:18px; height:18px; flex:none; border:2px solid var(--linha); border-top-color:var(--brasa-claro); border-radius:50%; animation:girar .7s linear infinite; }
+  @keyframes girar { to { transform:rotate(360deg); } }
+  #grade.lendo { opacity:.45; pointer-events:none; }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration:2.4s; } }
   #grade { min-height:0; flex:1; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr); gap:0; overflow:hidden; }
   #modsCol, #listaCol { min-height:0; display:flex; flex-direction:column; overflow:hidden; }
   #modsCol { padding-right:16px; border-right:1px solid var(--linha); }
@@ -28,10 +34,10 @@
   .filtros { display:flex; flex-direction:column; gap:8px; margin:0 0 10px; }
   .filtros label, .nivel { display:flex; align-items:center; gap:8px; color:var(--texto); }
   .filtros input[type="number"], .nivel input[type="number"] { width:64px; height:36px; padding:0 8px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.2 var(--corpo); }
-  .mod { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--linha); }
+  .mod { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:10px; align-items:center; padding:14px 0; border-top:1px solid var(--linha); }
   .mod .txt { min-width:0; }
   .mod .txt b { display:block; font-weight:700; }
-  .mod .txt small { display:block; color:var(--fraco); font-size:13px; }
+  .mod .txt small { display:block; margin-top:3px; color:var(--ouro-claro); font-size:13px; font-weight:700; }
   .passo { display:flex; align-items:center; gap:4px; }
   .passo button { width:36px; height:36px; padding:0; font-size:18px; line-height:1; }
   .passo input[type="number"] { width:64px; height:36px; box-sizing:border-box; padding:0 8px; color:var(--texto); background:var(--campo); border:1px solid var(--borda); border-radius:8px; font:16px/1.2 var(--corpo); }
@@ -40,20 +46,38 @@
   .resumo { flex:none; margin:0 0 8px; }
   .preco-grande { margin:0; font:700 32px/1.05 var(--titulo); color:var(--ouro-claro); font-variant-numeric:tabular-nums; }
   .sub { margin:4px 0 0; color:var(--fraco); }
-  .anuncio { padding:10px 0; border-top:1px solid var(--linha); }
+  .anuncio { padding:14px 0; border-top:1px solid var(--linha); }
   .anuncio header { display:flex; justify-content:space-between; gap:10px; align-items:baseline; padding:0; background:transparent; border:0; }
   .anuncio b { color:var(--ouro-claro); font-variant-numeric:tabular-nums; }
   .anuncio .quando { color:var(--fraco); font-size:13px; white-space:nowrap; }
   .anuncio .quem { margin:2px 0 0; color:var(--fraco); font-size:14px; }
-  .anuncio ul { margin:6px 0 0; padding:0; list-style:none; color:var(--texto); font-size:14px; }
-  .anuncio li { margin:0; }
+  .anuncio ul { margin:8px 0 0; padding:0; list-style:none; color:var(--texto); font-size:14px; }
+  .anuncio li { margin:0 0 6px; }
+  .anuncio li:last-child { margin-bottom:0; }
   .acoes { display:flex; justify-content:flex-end; gap:8px; flex:none; }
   button { height:40px; padding:0 14px; border:1px solid var(--borda); border-radius:8px; background:var(--painel-2); color:var(--texto); cursor:pointer; font-weight:700; }
+  #buscar { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:11.5rem; }
+  #buscar[hidden] { display:none; }
+  #buscar .spin { width:16px; height:16px; }
+  #buscar:disabled { cursor:default; opacity:.85; }
   button.abrir { border-color:var(--borda-viva); background:var(--brasa-2); color:#fff; }
   #puxar { position:absolute; right:6px; bottom:6px; width:22px; height:22px; cursor:nwse-resize; -webkit-app-region:no-drag; z-index:3; }
   #puxar::before, #puxar::after { content:""; position:absolute; right:3px; bottom:3px; border-right:2px solid var(--borda-viva); border-bottom:2px solid var(--borda-viva); }
   #puxar::before { width:12px; height:12px; }
   #puxar::after { width:7px; height:7px; }
+  body.troca { height:auto; overflow:hidden; }
+  body.troca #painel { height:auto; overflow:visible; }
+  body.troca #corpo { flex:none; align-items:center; text-align:center; padding:22px 28px 26px; gap:8px; }
+  body.troca header { align-items:center; }
+  body.troca h1 { font-size:28px; }
+  body.troca #aviso { font-size:18px; line-height:1.35; max-width:28rem; }
+  body.troca #carregando { justify-content:center; font-size:18px; }
+  body.troca #destaqueTroca { font-size:52px; margin-top:6px; }
+  body.troca #rotuloTroca { margin:0; color:var(--fraco); font-size:18px; }
+  body.troca #detalheTroca { margin:8px 0 0; color:var(--ouro-claro); font-size:24px; line-height:1.3; font-weight:700; max-width:26rem; }
+  body.troca #pilhaTroca { margin:10px 0 0; color:var(--texto); font-size:22px; line-height:1.3; }
+  body.troca #pilhaTroca b { display:block; margin-top:2px; color:var(--ouro-claro); font:700 32px/1.1 var(--titulo); }
+  body.troca .acoes, body.troca #puxar { display:none; }
   @media (max-width: 860px) {
     #corpo { overflow:auto; }
     #grade { flex:none; grid-template-columns:1fr; overflow:visible; }
@@ -74,9 +98,12 @@
       <button type="button" class="fechar" id="fechar">Fechar</button>
     </header>
     <div id="corpo">
-      <p id="aviso">Lendo a peça.</p>
+      <p id="aviso" hidden>Lendo a peça.</p>
+      <p id="carregando" role="status"><span class="spin" aria-hidden="true"></span><span id="carregandoTexto">Lendo a peça.</span></p>
       <p class="preco-grande" id="destaqueTroca" hidden></p>
+      <p id="rotuloTroca" hidden>Cada unidade</p>
       <p class="sub" id="detalheTroca" hidden></p>
+      <p id="pilhaTroca" hidden></p>
       <div id="grade" hidden>
         <div id="modsCol">
           <h2>O que entra na busca</h2>
@@ -98,7 +125,7 @@
         </div>
       </div>
       <div class="acoes">
-        <button type="button" id="buscar" hidden>Buscar de novo</button>
+        <button type="button" id="buscar" hidden><span class="spin" hidden aria-hidden="true"></span><span id="buscarTexto">Buscar de novo</span></button>
         <button type="button" class="abrir" id="abrirSite" hidden>Abrir no trade</button>
       </div>
     </div>
@@ -109,10 +136,16 @@
     const peca = document.getElementById('peca');
     const meta = document.getElementById('meta');
     const aviso = document.getElementById('aviso');
+    const carregando = document.getElementById('carregando');
+    const carregandoTexto = document.getElementById('carregandoTexto');
     const destaque = document.getElementById('destaque');
     const detalhe = document.getElementById('detalhe');
     const destaqueTroca = document.getElementById('destaqueTroca');
+    const rotuloTroca = document.getElementById('rotuloTroca');
     const detalheTroca = document.getElementById('detalheTroca');
+    const pilhaTroca = document.getElementById('pilhaTroca');
+    const acoes = document.querySelector('.acoes');
+    let tamanhoPedido = '';
     const grade = document.getElementById('grade');
     const modsEl = document.getElementById('mods');
     const anunciosEl = document.getElementById('anuncios');
@@ -122,10 +155,13 @@
     const usarNivel = document.getElementById('usarNivel');
     const nivelMin = document.getElementById('nivelMin');
     const buscarBtn = document.getElementById('buscar');
+    const buscarTexto = document.getElementById('buscarTexto');
+    const buscarSpin = buscarBtn.querySelector('.spin');
     const abrirSite = document.getElementById('abrirSite');
     const puxar = document.getElementById('puxar');
     let dados = null;
     let puxando = null;
+    let buscando = false;
     function rotuloMod(m) {
       const bits = [];
       if (m.lado) bits.push(m.lado);
@@ -154,16 +190,31 @@
       const d = dados || {};
       peca.textContent = d.titulo || 'Peça sob o mouse';
       meta.textContent = d.texto || '';
+      const lendo = !!d.lendo;
+      const buscandoTrade = lendo && d.modo === 'trade';
       aviso.textContent = d.aviso || '';
       aviso.className = d.erro ? 'erro' : '';
-      aviso.hidden = !d.aviso;
+      aviso.hidden = lendo || !d.aviso;
+      carregando.hidden = !lendo || buscandoTrade;
+      carregandoTexto.textContent = d.aviso || 'Buscando o preço.';
       const troca = d.modo === 'troca';
-      destaqueTroca.hidden = !troca || !d.destaque;
-      detalheTroca.hidden = !troca || !d.detalhe;
+      document.body.classList.toggle('troca', troca);
+      destaqueTroca.hidden = lendo || !troca || !d.destaque;
+      rotuloTroca.hidden = lendo || !troca || !d.destaque;
+      const pilhaVista = troca ? pilhaDaTroca(d) : null;
+      detalheTroca.hidden = lendo || !troca || !!pilhaVista || !d.detalhe;
+      pilhaTroca.hidden = lendo || !pilhaVista;
       destaqueTroca.textContent = d.destaque || '';
       detalheTroca.textContent = d.detalhe || '';
+      pilhaTroca.innerHTML = pilhaVista ? 'Pilha de ' + escapar(pilhaVista.pilha) + '<b>' + escapar(pilhaVista.valor) + '</b>' : '';
       grade.hidden = troca || d.modo !== 'trade';
-      buscarBtn.hidden = d.modo !== 'trade' || !!d.lendo;
+      acoes.hidden = troca;
+      grade.classList.toggle('lendo', lendo);
+      buscarBtn.hidden = d.modo !== 'trade';
+      buscarBtn.disabled = lendo || buscando;
+      buscarSpin.hidden = !buscandoTrade;
+      buscarTexto.textContent = buscandoTrade ? 'Buscando...' : 'Buscar de novo';
+      buscarBtn.setAttribute('aria-busy', buscandoTrade ? 'true' : 'false');
       abrirSite.hidden = !d.url;
       if (d.modo !== 'trade') return;
       destaque.hidden = !d.destaque;
@@ -195,29 +246,80 @@
       const lista = Array.isArray(d.anuncios) ? d.anuncios : [];
       anunciosEl.innerHTML = lista.length
         ? lista.map(a => {
-            const modsLista = Array.isArray(a.mods) && a.mods.length ? '<ul>' + a.mods.map(t => '<li>' + escapar(t) + '</li>').join('') + '</ul>' : '';
-            const quem = [a.nome, a.nivel ? 'nível ' + a.nivel : '', a.precoOriginal && a.precoOriginal !== a.preco ? a.precoOriginal : ''].filter(Boolean).join(' · ');
-            return '<article class="anuncio"><header><b>' + escapar(a.preco) + '</b><span class="quando">' + escapar(a.quando || '') + '</span></header><p class="quem">' + escapar(quem) + '</p>' + modsLista + '</article>';
+            const modsLista = Array.isArray(a.mods) && a.mods.length ? '<ul>' + a.mods.map(t => {
+              const texto = typeof t === 'string' ? t : (t && (t.description || t.name)) || '';
+              return texto ? '<li>' + escapar(texto) + '</li>' : '';
+            }).join('') + '</ul>' : '';
+            const listado = a.precoOriginal || a.preco;
+            const convertido = a.preco && a.precoOriginal && a.preco !== a.precoOriginal ? a.preco : '';
+            const quem = [a.nome, a.nivel ? 'nível ' + a.nivel : '', convertido].filter(Boolean).join(' · ');
+            return '<article class="anuncio"><header><b>' + escapar(listado) + '</b><span class="quando">' + escapar(a.quando || '') + '</span></header><p class="quem">' + escapar(quem) + '</p>' + modsLista + '</article>';
           }).join('')
-        : '<p class="sub">' + (d.lendo ? 'Buscando anúncios.' : 'Nenhum anúncio com esses filtros.') + '</p>';
+        : '<p class="sub">' + (d.lendo ? 'Buscando anúncios.' : (d.erro ? 'A busca não trouxe anúncios agora.' : 'Nenhum anúncio com esses filtros.')) + '</p>';
+    }
+    function pilhaDaTroca(d) {
+      if (Number(d && d.pilha) > 1 && d.valorPilha) return { pilha: Number(d.pilha), valor: d.valorPilha };
+      const m = String((d && d.detalhe) || '').match(/pilha de (\d+) vale cerca de ([^.]+)/i);
+      if (!m) return null;
+      return { pilha: Number(m[1]), valor: m[2].trim() };
+    }
+    function alturaDoCartao() {
+      const painel = document.getElementById('painel');
+      const caixa = painel.getBoundingClientRect();
+      return Math.ceil(Math.max(painel.scrollHeight, caixa.height) + caixa.top + 8);
+    }
+    function pedirTamanho() {
+      if (!window.preco || !window.preco.ajustar) return;
+      const troca = !!(dados && dados.modo === 'troca');
+      if (!troca) {
+        if (tamanhoPedido === 'trade') return;
+        tamanhoPedido = 'trade';
+        window.preco.ajustar({ compacta: false });
+        return;
+      }
+      const altura = alturaDoCartao();
+      const chave = 'troca:' + altura;
+      if (tamanhoPedido === chave) return;
+      tamanhoPedido = chave;
+      window.preco.ajustar({ compacta: true, largura: 560, altura });
     }
     function aplicar(d) {
-      const mudou = !dados || (d && d.titulo !== dados.titulo);
       dados = d || {};
-      if (mudou || (d && d.quantos && !quantos.value)) quantos.value = d && d.quantos ? String(d.quantos) : '';
+      if (d && d.quantos) quantos.value = String(d.quantos);
       desenhar();
+      requestAnimationFrame(() => {
+        pedirTamanho();
+        requestAnimationFrame(pedirTamanho);
+      });
     }
     function fecharOverlay() {
       try { if (window.preco && window.preco.fechar) window.preco.fechar(); } catch (e) {}
       window.close();
     }
+    function modsDaEscolha(escolha) {
+      const porIndice = new Map(((escolha && escolha.mods) || []).map(m => [m.i, m]));
+      return ((dados && dados.mods) || []).map(m => {
+        const e = porIndice.get(m.i);
+        return e ? Object.assign({}, m, { ligado: !!e.ligado, minimo: e.minimo }) : m;
+      });
+    }
     async function buscarDeNovo() {
-      if (!window.preco || !window.preco.buscar) return;
-      buscarBtn.disabled = true;
-      aviso.hidden = false;
-      aviso.textContent = 'Buscando de novo.';
-      try { aplicar(await window.preco.buscar(escolhaAtual())); }
-      finally { buscarBtn.disabled = false; }
+      if (buscando || !window.preco || !window.preco.buscar) return;
+      const escolha = escolhaAtual();
+      buscando = true;
+      aplicar(Object.assign({}, dados, {
+        lendo: true,
+        erro: false,
+        aviso: 'Buscando de novo.',
+        mods: modsDaEscolha(escolha),
+        quantos: escolha.quantos,
+        semCorrompido: escolha.semCorrompido,
+        mesmaBase: escolha.mesmaBase,
+        nivelMin: escolha.nivelMin
+      }));
+      try { aplicar(await window.preco.buscar(escolha)); }
+      catch (e) { aplicar(Object.assign({}, dados, { lendo: false, erro: true, aviso: 'Não consegui buscar o preço agora.' })); }
+      finally { buscando = false; buscarBtn.disabled = false; }
     }
     window.aplicarPreco = aplicar;
     document.getElementById('fechar').addEventListener('click', fecharOverlay);
@@ -266,20 +368,20 @@
         titulo: 'Aperto Empyreano',
         texto: 'Anel de Rubi · Raro · nível 73',
         modo: 'trade',
-        aviso: 'Os mínimos começam um pouco abaixo da peça, para achar anúncios parecidos.',
-        destaque: '18,3 Exalted',
-        detalhe: '12 anúncios com compra imediata. Mediana dos mais baratos: 155 Exalted.',
+        aviso: 'A busca pede pelo menos o valor de cada atributo da peça.',
+        destaque: '8 Divine',
+        detalhe: '1 anúncio com compra imediata. Cerca de 2.665 Exalted. Mediana dos mais baratos: 2.665 Exalted.',
         basePeca: 'Anel de Rubi',
         nivelPeca: 73,
         mesmaBase: true,
         mods: [
-          { i: 0, texto: '+27(20-30)% à resistência a dano de fogo', lado: 'sufixo', tier: 4, valor: 27, faixaMin: 20, faixaMax: 30, stat: 'explicit.fire', minimo: 24, ligado: true },
-          { i: 1, texto: 'Adiciona de 1(-2) a 45(41-47) de dano elétrico aos ataques', lado: 'prefixo', tier: 3, valor: 23, faixaMin: 1, faixaMax: 45, stat: 'explicit.light', minimo: 20, ligado: true },
-          { i: 2, texto: '+55(55-64) de mana máximo', lado: 'prefixo', tier: 8, valor: 55, faixaMin: 55, faixaMax: 64, stat: 'explicit.mana', minimo: 49, ligado: true },
-          { i: 3, texto: 'Velocidade de regeneração de mana aumentada em 39(30-39)%', lado: 'sufixo', tier: 6, valor: 39, faixaMin: 30, faixaMax: 39, stat: 'explicit.regen', minimo: 35, ligado: true }
+          { i: 0, texto: '+27(20-30)% à resistência a dano de fogo', lado: 'sufixo', tier: 4, valor: 27, faixaMin: 20, faixaMax: 30, stat: 'explicit.fire', minimo: 27, ligado: true },
+          { i: 1, texto: 'Adiciona de 1(-2) a 45(41-47) de dano elétrico aos ataques', lado: 'prefixo', tier: 3, valor: 23, faixaMin: 1, faixaMax: 45, stat: 'explicit.light', minimo: 23, ligado: true },
+          { i: 2, texto: '+55(55-64) de mana máximo', lado: 'prefixo', tier: 8, valor: 55, faixaMin: 55, faixaMax: 64, stat: 'explicit.mana', minimo: 55, ligado: true },
+          { i: 3, texto: 'Velocidade de regeneração de mana aumentada em 39(30-39)%', lado: 'sufixo', tier: 6, valor: 39, faixaMin: 30, faixaMax: 39, stat: 'explicit.regen', minimo: 39, ligado: true }
         ],
         anuncios: [
-          { preco: '18,3 Exalted', precoOriginal: '18,3 Exalted', nome: 'Anel firme', nivel: 82, quando: '3 h', mods: ['+25% à resistência a dano de fogo', '+50 de mana máximo'] },
+          { preco: '2.665 Exalted', precoOriginal: '8 Divine', nome: 'Bobina da Praga', nivel: 73, quando: '23 h', mods: ['+27% à resistência a dano de fogo', '+12 à Inteligência'] },
           { preco: '54,8 Exalted', precoOriginal: '54,8 Exalted', nome: 'Anel vivo', nivel: 79, quando: '6 h', mods: ['+26% à resistência a dano de fogo', '39% de regeneração de mana'] }
         ],
         url: 'https://www.pathofexile.com/trade2',

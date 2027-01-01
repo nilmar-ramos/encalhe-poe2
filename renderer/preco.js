@@ -11,6 +11,7 @@
 
   function modelo(texto) {
     return normalizar(textoLimpo(texto))
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060\u3164\ufeff]/g, '')
       .replace(/\(\s*-?\d+(?:[.,]\d+)?\s*[—–-]\s*-?\d+(?:[.,]\d+)?\s*\)/g, '')
       .replace(/-?\d+(?:[.,]\d+)?/g, '#')
       .replace(/^[+\-#\s]+/, '')
@@ -34,9 +35,11 @@
 
   function minimoComparavel(valor) {
     if (valor == null || !Number.isFinite(Number(valor))) return null;
-    const n = Number(valor);
-    const baixo = Math.floor(n * 0.9);
-    return baixo > 0 ? baixo : n;
+    return Number(valor);
+  }
+
+  function ehModDeNivel(texto) {
+    return /level of|nivel de|to level|ao nivel/.test(normalizar(texto));
   }
 
   function pilhaDoTexto(texto) {
@@ -87,17 +90,26 @@
     return porTipo;
   }
 
+  function chavesDeBusca(texto) {
+    const chave = modelo(texto);
+    const chaves = chave ? [chave] : [];
+    // "+28% à Inteligência" no item vira "% a inteligencia"; no catálogo o stat é "# à Inteligência".
+    if (/^\s*\+\d/.test(String(texto || '')) && chave.startsWith('% ')) chaves.push(chave.slice(2).trim());
+    return chaves;
+  }
+
   function acharStat(indice, mod) {
-    const chave = modelo(mod && mod.texto);
-    if (!chave || !indice) return null;
+    const chaves = chavesDeBusca(mod && mod.texto);
+    if (!chaves.length || !indice) return null;
     const preferido = tipoStat(mod && mod.tipo);
     const ordem = [preferido, 'explicit', 'implicit', 'rune', 'enchant', 'fractured', 'desecrated', 'crafted'];
     const vistos = new Set();
-    for (const tipo of ordem) {
-      if (vistos.has(tipo) || !indice[tipo]) continue;
-      vistos.add(tipo);
-      const hits = indice[tipo].get(chave);
-      if (hits && hits.length) return hits[0];
+    for (const chave of chaves) {
+      for (const tipo of ordem) {
+        if (!indice[tipo]) continue;
+        const hits = indice[tipo].get(chave);
+        if (hits && hits.length) return hits[0];
+      }
     }
     return null;
   }
@@ -106,7 +118,7 @@
     return (mods || []).map((mod, i) => {
       const stat = acharStat(indice, mod);
       const valor = valorDeBusca(mod && mod.texto);
-      const nivel = stat && /level of|nivel de|to level|ao nivel/i.test(stat.texto);
+      const nivel = ehModDeNivel(stat && stat.texto) || ehModDeNivel(mod && mod.texto);
       const faixaMin = mod && mod.faixaMin != null ? mod.faixaMin : null;
       return {
         i,
@@ -174,6 +186,104 @@
       '?q=' + encodeURIComponent(JSON.stringify((consulta && consulta.body) || {}));
   }
 
+  function escolhaCopiada(escolha) {
+    const base = escolha || {};
+    return {
+      mods: (base.mods || []).map(m => Object.assign({}, m)),
+      quantos: Number(base.quantos) || 1,
+      semCorrompido: !!base.semCorrompido,
+      mesmaBase: base.mesmaBase !== false,
+      nivelMin: base.nivelMin || null
+    };
+  }
+
+  function modificadoresLigados(escolha) {
+    return ((escolha && escolha.mods) || []).filter(m => m && m.ligado && m.stat);
+  }
+
+  function fraquezaDoMod(m) {
+    if (m && m.exato) return -1;
+    const tier = Number(m && m.tier);
+    return Number.isFinite(tier) && tier > 0 ? tier : 40;
+  }
+
+  function escolhaMudou(antes, depois) {
+    if (!antes || !depois) return true;
+    if (!!antes.mesmaBase !== !!depois.mesmaBase) return true;
+    if ((antes.nivelMin || null) !== (depois.nivelMin || null)) return true;
+    if (Number(antes.quantos) !== Number(depois.quantos)) return true;
+    const modsA = antes.mods || [];
+    const modsB = depois.mods || [];
+    if (modsA.length !== modsB.length) return true;
+    return modsA.some((m, i) => {
+      const n = modsB[i] || {};
+      return !!m.ligado !== !!n.ligado || Number(m.minimo) !== Number(n.minimo);
+    });
+  }
+
+  function tirarModsFracos(escolha) {
+    const atual = escolhaCopiada(escolha);
+    const ligados = modificadoresLigados(atual);
+    if (ligados.length < 3) return atual;
+    const ordenados = ligados.slice().sort((a, b) => fraquezaDoMod(b) - fraquezaDoMod(a) || a.i - b.i);
+    const tirar = Math.max(1, Math.floor(ligados.length / 2));
+    const ids = new Set(ordenados.slice(0, Math.min(tirar, ligados.length - 1)).map(m => m.i));
+    atual.mods = atual.mods.map(m => ids.has(m.i) ? Object.assign({}, m, { ligado: false }) : m);
+    const restam = modificadoresLigados(atual).length;
+    atual.quantos = Math.max(1, Math.min(atual.quantos, restam));
+    return atual;
+  }
+
+  function buscaAlargada(escolha, nivel) {
+    let atual = escolhaCopiada(escolha);
+    if (nivel === 1) {
+      const ligados = modificadoresLigados(atual);
+      if (ligados.length >= 2) atual.quantos = Math.max(1, Math.ceil(ligados.length / 2));
+      if (atual.nivelMin) atual.nivelMin = null;
+      return atual;
+    }
+    atual = tirarModsFracos(atual);
+    atual.mesmaBase = false;
+    const restam = modificadoresLigados(atual).length;
+    atual.quantos = Math.max(1, Math.min(Number(atual.quantos) || 1, restam || 1));
+    return atual;
+  }
+
+  function buscasAfrouxadas(escolha) {
+    const saida = [];
+    let atual = escolhaCopiada(escolha);
+    for (const nivel of [1, 2]) {
+      const prox = buscaAlargada(atual, nivel);
+      if (!escolhaMudou(atual, prox)) continue;
+      saida.push(prox);
+      atual = prox;
+    }
+    return saida;
+  }
+
+  function textoDoAfrouxamento(original, atual) {
+    const antes = escolhaCopiada(original);
+    const depois = escolhaCopiada(atual);
+    const ligados0 = modificadoresLigados(antes);
+    const ligados1 = modificadoresLigados(depois);
+    const partes = [];
+    const saiu = ligados0.length - ligados1.length;
+    if (saiu === 1) partes.push('1 modificador mais fraco saiu da busca');
+    else if (saiu > 1) partes.push(saiu + ' modificadores mais fracos saíram da busca');
+    if (ligados1.length && depois.quantos < ligados1.length) {
+      partes.push('o anúncio precisa ter ' + depois.quantos + ' dos ' + ligados1.length + ' modificadores marcados');
+    }
+    const minsBaixaram = (antes.mods || []).some(m => {
+      const novo = (depois.mods || []).find(x => x.i === m.i);
+      return novo && m.minimo != null && novo.minimo != null && Number(novo.minimo) < Number(m.minimo);
+    });
+    if (minsBaixaram) partes.push('os mínimos ficaram mais baixos');
+    if (antes.mesmaBase && !depois.mesmaBase) partes.push('a busca aceita outras bases');
+    if (antes.nivelMin && !depois.nivelMin) partes.push('o filtro de nível do item saiu');
+    if (!partes.length) return 'A busca apertada não achou anúncio. Afrouxei os filtros.';
+    return 'A busca apertada não achou anúncio. Afrouxei: ' + partes.join('; ') + '.';
+  }
+
   function acharNoCatalogo(catalogo, nome) {
     const alvo = normalizar(nome);
     if (!alvo || !catalogo) return null;
@@ -194,7 +304,8 @@
     const hit = acharNoCatalogo(catalogoBr, nome);
     if (!hit || !catalogoEn || !catalogoEn[hit.grupo]) return '';
     const en = catalogoEn[hit.grupo].entries || [];
-    if (en.length !== hit.tamanho) return '';
+    // O catálogo em inglês pode ter alguns itens a mais no fim do grupo.
+    // O índice continua valendo para o nome em português.
     const par = en[hit.indice];
     return par ? (par.name || par.type || '') : '';
   }
@@ -208,6 +319,7 @@
   const api = {
     normalizar, modelo, valorDeBusca, minimoComparavel, pilhaDoTexto, corrompidoDoTexto, ehTroca,
     indiceStats, acharStat, modsParaBusca, montarConsulta, urlDaBusca,
+    escolhaCopiada, buscasAfrouxadas, textoDoAfrouxamento,
     nomeIngles, acharNoCatalogo, hostDoIdioma, TROCAS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

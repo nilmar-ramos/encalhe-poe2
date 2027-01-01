@@ -89,6 +89,7 @@ app.on('window-all-closed', () => { /* a bandeja mantém o app ativo */ });
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function textoJogo(s) {
+  if (s && typeof s === 'object') s = s.description || s.name || '';
   return String(s || '').replace(/\[(?:[^\]|]*\|)?([^\]]+)\]/g, '$1').replace(/\s+/g, ' ').trim();
 }
 function linhasPropriedade(lista) {
@@ -166,6 +167,29 @@ function erroAmigavel(status) {
   return 'O site do trade respondeu com erro ' + status + '. Tente de novo daqui a pouco.';
 }
 
+function mensagemLimiteTrade(segundos) {
+  const n = Math.max(0, Math.ceil(Number(segundos) || 0));
+  if (!n) return 'O trade limitou as consultas. Espere um pouco e busque de novo.';
+  if (n < 60) return 'O trade limitou as consultas. Espere ' + n + (n === 1 ? ' segundo' : ' segundos') + ' e busque de novo.';
+  const min = Math.floor(n / 60);
+  const resto = n % 60;
+  const tempo = min + (min === 1 ? ' minuto' : ' minutos') + (resto ? ' e ' + resto + (resto === 1 ? ' segundo' : ' segundos') : '');
+  return 'O trade limitou as consultas. Espere ' + tempo + ' e busque de novo.';
+}
+
+let limiteTradeAte = 0;
+function restoLimiteTrade() {
+  return Math.max(0, Math.ceil((limiteTradeAte - Date.now()) / 1000));
+}
+function marcarLimiteTrade(segundos) {
+  const espera = Math.max(Number(segundos) || 0, 60);
+  limiteTradeAte = Date.now() + espera * 1000;
+}
+function falhaLimiteTrade(segundos) {
+  const resto = Math.max(0, Math.ceil(Number(segundos) || 0));
+  return { ok: false, error: mensagemLimiteTrade(resto), esperar: resto };
+}
+
 function valorCabecalho(headers, nome) {
   if (!headers) return '';
   const chave = Object.keys(headers).find(k => k.toLowerCase() === nome);
@@ -197,7 +221,12 @@ async function falhaTrade(res) {
         : 'O trade agora pede o login da conta oficial para ver seus anúncios. Clique em “Entrar com minha conta”.'
     };
   }
-  return { ok: false, error: erroAmigavel(res.status), esperar: res.status === 429 ? segundosRetry(res.headers) : 0 };
+  if (res.status === 429) {
+    const esperar = segundosRetry(res.headers);
+    marcarLimiteTrade(esperar);
+    return falhaLimiteTrade(restoLimiteTrade());
+  }
+  return { ok: false, error: erroAmigavel(res.status), esperar: 0 };
 }
 
 ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
@@ -557,10 +586,10 @@ ipcMain.handle('dados-aviso', () => dadosAviso);
 ipcMain.on('aviso-pronto', (event, altura) => {
   const w = janelaAviso;
   if (!w || w.isDestroyed() || event.sender !== w.webContents || !janelaPrincipal || janelaPrincipal.isDestroyed()) return;
-  const area = screen.getDisplayMatching(janelaPrincipal.getBounds()).workArea;
+  const area = areaDoOverlay(false);
   const largura = 420;
   const h = Math.min(Math.max(Math.ceil(Number(altura) || 300), 120), area.height);
-  w.setBounds({ x: area.x + area.width - largura - 4, y: area.y + area.height - h - 4, width: largura, height: h });
+  w.setBounds(limitesNoCentro(largura, h, area));
   w.showInactive();
 });
 ipcMain.on('aviso-fechar', event => {
@@ -596,9 +625,10 @@ ipcMain.handle('guia-bau', (event, dados) => {
     outros: (Array.isArray(dados.outros) ? dados.outros : []).slice(0, 100).map(caixa)
   };
   fecharGuia();
-  const area = screen.getDisplayMatching(janelaPrincipal.getBounds()).workArea;
+  const area = areaDoOverlay(false);
+  const caixaGuia = limitesNoCentro(340, 470, area);
   const w = new BrowserWindow({
-    x: area.x + Math.round(area.width * 0.42), y: area.y + 80, width: 340, height: 470,
+    x: caixaGuia.x, y: caixaGuia.y, width: 340, height: 470,
     show: false, frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false,
     skipTaskbar: true, alwaysOnTop: true, hasShadow: false, title: 'Guia do baú',
     webPreferences: { preload: path.join(__dirname, 'preload-guia.js'), contextIsolation: true, nodeIntegration: false }
@@ -615,7 +645,9 @@ ipcMain.handle('dados-guia', () => dadosGuia);
 ipcMain.on('guia-pronto', (event, altura) => {
   const w = janelaGuia;
   if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
-  w.setSize(340, Math.min(Math.max(Math.ceil(Number(altura) || 470), 200), 700));
+  const area = areaDoOverlay(false);
+  const h = Math.min(Math.max(Math.ceil(Number(altura) || 470), 200), 700);
+  w.setBounds(limitesNoCentro(340, h, area));
   w.showInactive();
 });
 ipcMain.on('guia-fechar', event => {
@@ -700,7 +732,7 @@ ipcMain.on('peca-pronta', (event, altura) => {
     ? screen.getDisplayMatching(janelaPrincipal.getBounds())
     : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea;
   const h = Math.min(Math.max(Math.ceil(Number(altura) || 140), 110), 240);
-  w.setBounds({ x: area.x + area.width - 396, y: area.y + area.height - h - 12, width: 380, height: h });
+  w.setBounds(limitesNoCentro(380, h, area));
   w.showInactive();
 });
 ipcMain.on('peca-fechar', event => {
@@ -716,17 +748,8 @@ function fecharPool() {
   if (w && !w.isDestroyed()) w.destroy();
 }
 function limitesPool() {
-  const ponto = screen.getCursorScreenPoint();
-  const area = screen.getDisplayNearestPoint(ponto).workArea;
-  const width = Math.min(1360, area.width - 48);
-  const height = Math.min(1040, area.height - 48);
-  let x = ponto.x + 20;
-  let y = ponto.y + 20;
-  if (x + width > area.x + area.width) x = ponto.x - width - 20;
-  if (y + height > area.y + area.height) y = area.y + area.height - height - 8;
-  if (x < area.x) x = area.x + 8;
-  if (y < area.y) y = area.y + 8;
-  return { x, y, width, height };
+  const area = areaDoOverlay(true);
+  return limitesNoCentro(Math.min(1360, area.width - 48), Math.min(1040, area.height - 48), area);
 }
 function exibirPool(w) {
   if (!w || w.isDestroyed()) return;
@@ -833,6 +856,7 @@ let janelaPreco = null;
 let dadosPreco = null;
 let planoPreco = null;
 let lendoItem = false;
+let buscandoPreco = false;
 const cacheTradeDados = { quando: 0, stats: {}, itens: {} };
 const cacheNinja = new Map();
 
@@ -844,18 +868,45 @@ function fecharPreco() {
 function ligaAtual() {
   return String(lerConfig().liga || 'Conquerors of Wraeclast').trim() || 'Conquerors of Wraeclast';
 }
+function areaDoOverlay(peloCursor) {
+  if (!peloCursor && janelaPrincipal && !janelaPrincipal.isDestroyed()) {
+    return screen.getDisplayMatching(janelaPrincipal.getBounds()).workArea;
+  }
+  return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+}
+function limitesNoCentro(largura, altura, area) {
+  const caixa = area || areaDoOverlay(true);
+  const width = Math.min(Math.round(largura), caixa.width - 16);
+  const height = Math.min(Math.round(altura), caixa.height - 16);
+  return {
+    x: caixa.x + Math.round((caixa.width - width) / 2),
+    y: caixa.y + Math.round((caixa.height - height) / 2),
+    width,
+    height
+  };
+}
 function limitesPreco() {
-  const ponto = screen.getCursorScreenPoint();
-  const area = screen.getDisplayNearestPoint(ponto).workArea;
-  const width = Math.min(1180, area.width - 48);
-  const height = Math.min(860, area.height - 48);
-  let x = ponto.x + 20;
-  let y = ponto.y + 20;
-  if (x + width > area.x + area.width) x = ponto.x - width - 20;
-  if (y + height > area.y + area.height) y = area.y + area.height - height - 8;
-  if (x < area.x) x = area.x + 8;
-  if (y < area.y) y = area.y + 8;
-  return { x, y, width, height };
+  const area = areaDoOverlay(true);
+  return limitesNoCentro(Math.min(1180, area.width - 48), Math.min(860, area.height - 48), area);
+}
+function limitesPrecoTroca(largura, altura) {
+  const w = janelaPreco;
+  const area = w && !w.isDestroyed()
+    ? screen.getDisplayMatching(w.getBounds()).workArea
+    : areaDoOverlay(true);
+  return limitesNoCentro(Math.min(Math.max(420, Math.round(largura) || 560), area.width - 16), Math.min(Math.max(240, Math.round(altura) || 300), area.height - 16), area);
+}
+function ajustarJanelaPreco(compacta, largura, altura) {
+  const w = janelaPreco;
+  if (!w || w.isDestroyed()) return;
+  if (compacta) {
+    w.setMinimumSize(420, 240);
+    w.setBounds(limitesPrecoTroca(largura, altura));
+    return;
+  }
+  w.setMinimumSize(760, 620);
+  const area = screen.getDisplayMatching(w.getBounds()).workArea;
+  w.setBounds(limitesNoCentro(Math.min(1180, area.width - 48), Math.min(860, area.height - 48), area));
 }
 function jsonPreco() {
   return JSON.stringify(dadosPreco || {}).replace(/</g, '\\u003c');
@@ -876,7 +927,8 @@ function mostrarPreco() {
     janelaPreco.moveTop();
     return;
   }
-  const caixa = limitesPreco();
+  const troca = dadosPreco && dadosPreco.modo === 'troca';
+  const caixa = troca ? limitesPrecoTroca(560, 420) : limitesPreco();
   const w = new BrowserWindow({
     x: caixa.x, y: caixa.y, width: caixa.width, height: caixa.height,
     show: false, frame: false, transparent: true, resizable: true, movable: true,
@@ -885,7 +937,7 @@ function mostrarPreco() {
     webPreferences: { preload: path.join(__dirname, 'preload-preco.js'), contextIsolation: true, nodeIntegration: false }
   });
   janelaPreco = w;
-  w.setMinimumSize(760, 620);
+  w.setMinimumSize(troca ? 420 : 760, troca ? 240 : 620);
   w.setAlwaysOnTop(true, 'screen-saver');
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', e => e.preventDefault());
@@ -972,12 +1024,15 @@ async function precoDeTroca(item, texto, liga) {
     const rates = (overview.core && overview.core.rates) || {};
     const pilha = Preco.pilhaDoTexto(texto);
     const unidade = textoValorDivine(linha.primaryValue, rates);
+    const valorPilha = pilha > 1 ? textoValorDivine(linha.primaryValue * pilha, rates) : '';
     return {
       ok: true,
       destaque: unidade,
+      pilha,
+      valorPilha,
       detalhe: pilha > 1
-        ? 'Cada unidade. A pilha de ' + pilha + ' vale cerca de ' + textoValorDivine(linha.primaryValue * pilha, rates) + '.'
-        : 'Preço de troca no Faustus, pelo poe.ninja. Dentro do jogo o valor pode variar um pouco.',
+        ? 'Cada unidade. A pilha de ' + pilha + ' vale cerca de ' + valorPilha + '.'
+        : 'Preço de troca no Faustus. Dentro do jogo o valor pode variar um pouco.',
       aviso: linha.volumePrimaryValue > 0 && linha.volumePrimaryValue < 1
         ? 'Pouca troca deste item nas últimas horas. O preço pode estar errado.'
         : 'Preço de troca de ' + nome + '.'
@@ -1007,6 +1062,8 @@ function quandoAnuncio(iso) {
   return Math.round(h / 24) + ' d';
 }
 async function consultarAnuncios(liga, consulta, emDivine) {
+  const resto = restoLimiteTrade();
+  if (resto > 0) return falhaLimiteTrade(resto);
   const host = consulta.host;
   const busca = await requestJson(host + '/api/trade2/search/' + encodeURIComponent(liga), { method: 'POST', body: consulta.body });
   if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
@@ -1020,9 +1077,15 @@ async function consultarAnuncios(liga, consulta, emDivine) {
     const preco = x.listing.price || {};
     const emEx = emDivine ? paraExalted(Number(preco.amount), preco.currency, emDivine) : null;
     const mods = []
-      .concat(x.item.implicitMods || [], x.item.explicitMods || [], x.item.fracturedMods || [], x.item.craftedMods || [])
-      .map(m => String(m || '').replace(/\[[^\]|]*\|([^\]]+)\]/g, '$1').replace(/\[([^\]]+)\]/g, '$1'))
-      .filter(Boolean)
+      .concat(
+        linhasMod(x.item.implicitMods),
+        linhasMod(x.item.enchantMods),
+        linhasMod(x.item.runeMods),
+        linhasMod(x.item.fracturedMods),
+        linhasMod(x.item.explicitMods),
+        linhasMod(x.item.craftedMods),
+        linhasMod(x.item.desecratedMods)
+      )
       .slice(0, 8);
     return {
       nome: x.item.name || x.item.typeLine || 'Anúncio',
@@ -1096,12 +1159,11 @@ function textoDaPeca(plano) {
   if (plano.corrompido) partes.push('corrompido');
   return partes.join(' · ');
 }
-async function resultadoTrade(plano, escolha, liga) {
+async function buscarAnuncios(plano, escolha, liga, emDivine) {
   const consulta = Preco.montarConsulta(plano, escolha);
-  const cot = await obterCotacao(liga).catch(() => null);
-  const emDivine = cot && cot.emDivine;
   let busca = await consultarAnuncios(liga, consulta, emDivine);
-  if (!busca.ok && plano.idioma === 'br') {
+  const limite = busca && !busca.ok && (busca.esperar > 0 || /limitou as consultas/.test(String(busca.error || '')));
+  if (!busca.ok && !limite && plano.idioma === 'br') {
     const en = await dadosTrade('us');
     const br = await dadosTrade('br');
     const planoEn = Object.assign({}, plano, {
@@ -1118,15 +1180,36 @@ async function resultadoTrade(plano, escolha, liga) {
       }
     }
   }
+  return { busca, consulta };
+}
+async function resultadoTrade(plano, escolha, liga, aoAndamento) {
+  const cot = await obterCotacao(liga).catch(() => null);
+  const emDivine = cot && cot.emDivine;
+  const escolhaInicial = Preco.escolhaCopiada(escolha);
+  let escolhaUsada = escolhaInicial;
+  let { busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine);
+  let afrouxou = false;
+  if (busca.ok && !busca.total) {
+    const passos = Preco.buscasAfrouxadas(escolhaInicial);
+    for (const proxima of passos) {
+      if (restoLimiteTrade() > 0) break;
+      if (aoAndamento) aoAndamento('Nenhum anúncio. Buscando com filtros mais largos.');
+      await sleep(2500);
+      escolhaUsada = proxima;
+      afrouxou = true;
+      ({ busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine));
+      if (!busca.ok || busca.total) break;
+    }
+  }
   const baseDados = {
     titulo: tituloDaPeca(plano),
     texto: textoDaPeca(plano),
     modo: 'trade',
-    mods: escolha.mods,
-    quantos: escolha.quantos,
-    semCorrompido: escolha.semCorrompido,
-    mesmaBase: escolha.mesmaBase !== false,
-    nivelMin: escolha.nivelMin || null,
+    mods: escolhaUsada.mods,
+    quantos: escolhaUsada.quantos,
+    semCorrompido: escolhaUsada.semCorrompido,
+    mesmaBase: escolhaUsada.mesmaBase !== false,
+    nivelMin: escolhaUsada.nivelMin || null,
     nivelPeca: plano.nivel || null,
     basePeca: plano.base || '',
     url: Preco.urlDaBusca(liga, consulta)
@@ -1141,14 +1224,19 @@ async function resultadoTrade(plano, escolha, liga) {
   const valores = busca.anuncios.map(a => a.exalted).filter(v => v > 0);
   const menor = busca.anuncios[0];
   const medianaTxt = valores.length ? textoExalted(mediana(valores)) : '';
+  const avisoAfrouxado = afrouxou ? Preco.textoDoAfrouxamento(escolhaInicial, escolhaUsada) : '';
+  const precoListado = menor ? (menor.precoOriginal || menor.preco) : '';
+  const convertido = !!(menor && menor.preco && menor.precoOriginal && menor.preco !== menor.precoOriginal);
   return Object.assign(baseDados, {
-    destaque: menor ? menor.preco : '',
+    destaque: precoListado,
     detalhe: busca.total
-      ? busca.total + (busca.total === 1 ? ' anúncio' : ' anúncios') + ' com compra imediata.' + (medianaTxt ? ' Mediana dos mais baratos: ' + medianaTxt + '.' : ' O menor preço está em cima.')
+      ? busca.total + (busca.total === 1 ? ' anúncio' : ' anúncios') + ' com compra imediata.' + (convertido ? ' Cerca de ' + menor.preco + '.' : '') + (medianaTxt ? ' Mediana dos mais baratos: ' + medianaTxt + '.' : ' O menor preço está em cima.')
       : '',
     aviso: busca.total
-      ? (busca.total < 4 ? 'Poucos anúncios. Confira no site do trade.' : 'Os mínimos começam um pouco abaixo da peça, para achar anúncios parecidos.')
-      : 'Nenhum anúncio com esses filtros.',
+      ? (avisoAfrouxado
+        ? avisoAfrouxado + (busca.total < 4 ? ' Poucos anúncios. Confira no site do trade.' : '')
+        : (busca.total < 4 ? 'Poucos anúncios. Confira no site do trade.' : 'A busca pede pelo menos o valor de cada atributo da peça.'))
+      : (afrouxou ? 'Nenhum anúncio, mesmo depois de afrouxar a busca.' : 'Nenhum anúncio com esses filtros.'),
     anuncios: busca.anuncios
   });
 }
@@ -1172,6 +1260,14 @@ async function buscarPrecoSobMouse() {
       return;
     }
     if (Preco.ehTroca(item)) {
+      dadosPreco = {
+        titulo: item.nome || item.base,
+        texto: item.classe || 'Item de troca',
+        aviso: 'Buscando o preço de troca.',
+        lendo: true,
+        modo: 'troca'
+      };
+      mostrarPreco();
       const troca = await precoDeTroca(item, copia.texto, liga);
       dadosPreco = {
         titulo: item.nome || item.base,
@@ -1179,16 +1275,45 @@ async function buscarPrecoSobMouse() {
         modo: 'troca',
         destaque: troca.ok ? troca.destaque : '',
         detalhe: troca.ok ? troca.detalhe : '',
+        pilha: troca.ok ? troca.pilha : 1,
+        valorPilha: troca.ok ? troca.valorPilha : '',
         aviso: troca.aviso,
-        erro: !troca.ok
+        erro: !troca.ok,
+        lendo: false
       };
       mostrarPreco();
       return;
     }
+    dadosPreco = {
+      titulo: item.nome || item.base || 'Preço da peça',
+      texto: 'Lendo os modificadores.',
+      aviso: 'Preparando a busca.',
+      lendo: true,
+      modo: ''
+    };
+    mostrarPreco();
     planoPreco = await planoDoItem(item, copia.texto);
     const escolha = escolhaPadrao(planoPreco);
-    dadosPreco = Object.assign({ lendo: true, aviso: 'Buscando os anúncios mais baratos.' }, await resultadoTrade(planoPreco, escolha, liga));
-    dadosPreco.lendo = false;
+    dadosPreco = {
+      titulo: tituloDaPeca(planoPreco),
+      texto: textoDaPeca(planoPreco),
+      modo: 'trade',
+      lendo: true,
+      aviso: 'Buscando os anúncios mais baratos.',
+      mods: escolha.mods,
+      quantos: escolha.quantos,
+      semCorrompido: escolha.semCorrompido,
+      mesmaBase: true,
+      nivelMin: null,
+      nivelPeca: planoPreco.nivel || null,
+      basePeca: planoPreco.base || '',
+      anuncios: []
+    };
+    mostrarPreco();
+    dadosPreco = Object.assign(await resultadoTrade(planoPreco, escolha, liga, aviso => {
+      dadosPreco = Object.assign({}, dadosPreco, { lendo: true, aviso });
+      mostrarPreco();
+    }), { lendo: false });
     mostrarPreco();
   } catch (e) {
     dadosPreco = { titulo: 'Não consegui ver o preço', aviso: 'Passe o mouse no item e aperte ' + textoAtalho(atalhosSalvos().preco) + ' de novo.', erro: true, modo: '' };
@@ -1212,17 +1337,47 @@ ipcMain.on('preco-redimensionar', (event, largura, altura) => {
   if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
   const caixa = w.getBounds();
   const area = screen.getDisplayMatching(caixa).workArea;
-  const width = Math.max(760, Math.min(Math.round(Number(largura) || caixa.width), area.width - 16));
-  const height = Math.max(620, Math.min(Math.round(Number(altura) || caixa.height), area.height - 16));
+  const troca = dadosPreco && dadosPreco.modo === 'troca';
+  const width = Math.max(troca ? 420 : 760, Math.min(Math.round(Number(largura) || caixa.width), area.width - 16));
+  const height = Math.max(troca ? 240 : 620, Math.min(Math.round(Number(altura) || caixa.height), area.height - 16));
   w.setBounds({ x: caixa.x, y: caixa.y, width, height });
+});
+ipcMain.on('preco-ajustar', (event, pedido) => {
+  if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return;
+  const compacta = !!(pedido && pedido.compacta);
+  ajustarJanelaPreco(compacta, pedido && pedido.largura, pedido && pedido.altura);
 });
 ipcMain.handle('buscar-preco', async (event, escolha) => {
   if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return dadosPreco;
   if (!planoPreco) return dadosPreco;
+  if (buscandoPreco) return dadosPreco;
+  buscandoPreco = true;
   const proxima = aplicarEscolha(planoPreco, escolha || {});
-  dadosPreco = Object.assign({ lendo: true }, await resultadoTrade(planoPreco, proxima, ligaAtual()));
-  dadosPreco.lendo = false;
-  return dadosPreco;
+  try {
+    dadosPreco = Object.assign({}, dadosPreco, {
+      lendo: true,
+      aviso: 'Buscando de novo.',
+      erro: false,
+      mods: proxima.mods,
+      quantos: proxima.quantos,
+      semCorrompido: proxima.semCorrompido,
+      mesmaBase: proxima.mesmaBase,
+      nivelMin: proxima.nivelMin
+    });
+    empurrarPreco();
+    if (janelaPreco && !janelaPreco.isDestroyed()) janelaPreco.webContents.send('preco-atualizado');
+    dadosPreco = Object.assign(await resultadoTrade(planoPreco, proxima, ligaAtual(), aviso => {
+      dadosPreco = Object.assign({}, dadosPreco, { lendo: true, aviso });
+      empurrarPreco();
+      if (janelaPreco && !janelaPreco.isDestroyed()) janelaPreco.webContents.send('preco-atualizado');
+    }), { lendo: false });
+    return dadosPreco;
+  } catch (e) {
+    dadosPreco = Object.assign({}, dadosPreco, { lendo: false, erro: true, aviso: 'Não consegui buscar o preço agora.' });
+    return dadosPreco;
+  } finally {
+    buscandoPreco = false;
+  }
 });
 ipcMain.handle('abrir-preco-site', async event => {
   if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return { ok: false };

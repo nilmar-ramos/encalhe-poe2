@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('preco', {
   buscar: escolha => ipcRenderer.invoke('buscar-preco', escolha),
   abrirSite: () => ipcRenderer.invoke('abrir-preco-site'),
   redimensionar: (largura, altura) => ipcRenderer.send('preco-redimensionar', largura, altura),
+  ajustar: pedido => ipcRenderer.send('preco-ajustar', pedido || {}),
   aoAtualizar: callback => ipcRenderer.on('preco-atualizado', () => callback())
 });
