@@ -128,14 +128,17 @@
   function intervalos(desc) {
     const texto = String(desc || '');
     const saida = [];
-    const re = /\((\d+(?:[.,]\d+)?)\s*[—–-]\s*(\d+(?:[.,]\d+)?)\)/g;
+    const re = /\((\d+(?:[.,]\d+)?)\s*[—–-]\s*(\d+(?:[.,]\d+)?)\)|(\d+(?:[.,]\d+)?)/g;
     let m;
     while ((m = re.exec(texto))) {
-      saida.push({ min: parseFloat(m[1].replace(',', '.')), max: parseFloat(m[2].replace(',', '.')) });
+      if (m[3] != null) {
+        const n = parseFloat(m[3].replace(',', '.'));
+        saida.push({ min: n, max: n });
+      } else {
+        saida.push({ min: parseFloat(m[1].replace(',', '.')), max: parseFloat(m[2].replace(',', '.')) });
+      }
     }
-    if (saida.length) return saida;
-    const n = valorDoTexto(texto);
-    return n == null ? [] : [{ min: n, max: n }];
+    return saida;
   }
 
   function clausulas(texto) {
@@ -227,6 +230,20 @@
     return saida;
   }
 
+  function faixaQueCabe(texto, lista) {
+    const palavras = tokens(texto);
+    return (lista || []).find(f => {
+      const desc = f && f.desc;
+      if (!desc) return false;
+      if (palavras.length) {
+        const set = new Set(tokens(desc));
+        if (!palavras.every(w => set.has(w))) return false;
+        if (clausulas(texto) !== clausulas(desc)) return false;
+      }
+      return numerosCabem(texto, desc);
+    }) || null;
+  }
+
   function consultar(texto, mods, dica) {
     const hit = casar(texto, mods);
     if (!hit) return null;
@@ -234,16 +251,24 @@
     const faixas = faixasUnicas(hit.lista);
     function resultado(i, f) {
       const baixo = Math.min(f.min, f.max), alto = Math.max(f.min, f.max);
-      const pos = valor != null && alto > baixo ? (valor - baixo) / (alto - baixo) : 1;
+      const nums = numerosDoTexto(texto);
+      const naFaixa = nums.find(n => n >= baixo && n <= alto);
+      const usado = naFaixa != null ? naFaixa : valor;
+      const pos = usado != null && alto > baixo ? (usado - baixo) / (alto - baixo) : 1;
       return {
         tier: i + 1,
         total: faixas.length,
         min: baixo,
         max: alto,
-        valor,
+        valor: usado,
         posicao: Math.round(Math.max(0, Math.min(1, pos)) * 100),
         nome: f.desc
       };
+    }
+    const cabe = faixaQueCabe(texto, hit.lista);
+    if (cabe) {
+      const i = faixas.findIndex(f => f.desc === cabe.desc || (f.min === cabe.min && f.max === cabe.max));
+      if (i >= 0) return resultado(i, faixas[i]);
     }
     if (dica && dica.faixaMin != null && dica.faixaMax != null) {
       const alvoBaixo = Math.min(dica.faixaMin, dica.faixaMax);
@@ -593,15 +618,9 @@
     if (!chave || !fam) return false;
     const mesmas = chaveDoMod(fam.nome) === chave || (fam.faixas || []).some(f => chaveDoMod(f.desc) === chave);
     if (!mesmas) return false;
-    const valor = valorDoTexto(texto);
-    if (valor == null) return true;
     const faixas = fam.faixas || [];
     if (!faixas.length) return true;
-    return faixas.some(f => {
-      const baixo = Math.min(f.min, f.max);
-      const alto = Math.max(f.min, f.max);
-      return valor >= baixo && valor <= alto;
-    });
+    return faixas.some(f => numerosCabem(texto, f && f.desc));
   }
 
   function ehRuna(m) {
