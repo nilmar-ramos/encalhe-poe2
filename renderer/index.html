@@ -213,8 +213,9 @@ function mostrarLimite(segundos) {
       $('status').className = '';
       $('status').textContent = document.body.dataset.vista === 'vendidos'
         ? 'O tempo informado pelo trade acabou. O histórico pode ser lido de novo.'
-        : 'O tempo informado pelo trade acabou. Clique em “' + botaoBusca() + '”.';
+        : 'O tempo informado pelo trade acabou.';
       posicionarEntrada();
+      if (!buscaFeita && logado && $('conta').value.trim()) buscar();
       return;
     }
     $('status').className = 'erro';
@@ -425,7 +426,9 @@ function mostrarFiltros(ligado) {
 }
 function posicionarEntrada() {
   const vista = document.body.dataset.vista;
-  const noCentro = vista === 'conta' || (!buscaFeita && !itens.length && vista === 'anuncios');
+  const limitado = restoLimiteLocal() > 0;
+  const noCentro = vista === 'conta' || (!buscaFeita && !itens.length && vista === 'anuncios' && !limitado);
+  if ($('buscar')) $('buscar').disabled = limitado || buscando;
   const listaVisivel = vista === 'anuncios' || vista === 'vendidos' || vista === 'conta';
   document.body.classList.toggle('entrada-centro', noCentro);
   $('painelEntrada').classList.toggle('oculto', !noCentro);
@@ -766,6 +769,17 @@ function avisarParados(lista) {
 }
 async function buscar() {
   if (buscando) return;
+  const resto = await lerRestoLimite();
+  if (resto > 0) {
+    mostrarLimite(resto);
+    if (!buscaFeita && !itens.length) {
+      $('resumo').innerHTML = '';
+      mostrarFiltros(false);
+      $('lista').innerHTML = '<div class="vazio">Os anúncios esperam o tempo informado pelo trade.</div>';
+    }
+    posicionarEntrada();
+    return;
+  }
   const conta = normalizarConta($('conta').value) || $('conta').value.trim(), liga = $('liga').value;
   if (normalizarConta(conta)) $('conta').value = normalizarConta(conta);
   if (document.body.dataset.vista === 'conta' || !buscaFeita) trocarVista('anuncios');
@@ -787,8 +801,14 @@ async function buscar() {
     if (minha !== sessaoBusca) return;
     cotacao = c && c.ok ? c : null;
     if (!r.ok) {
-      if (r.esperar || /limitou as consultas/.test(r.error || '')) mostrarLimite(r.esperar);
-      else { $('status').className = 'erro'; $('status').textContent = (r.error || 'Não consegui ler os anúncios.') + ' Depois clique em “' + botaoBusca() + '” para tentar de novo.'; }
+      if (r.esperar || /limitou as consultas/.test(r.error || '')) {
+        mostrarLimite(r.esperar);
+        if (!buscaFeita && !itens.length) {
+          $('resumo').innerHTML = '';
+          mostrarFiltros(false);
+          $('lista').innerHTML = '<div class="vazio">Os anúncios esperam o tempo informado pelo trade.</div>';
+        }
+      } else { $('status').className = 'erro'; $('status').textContent = (r.error || 'Não consegui ler os anúncios.') + ' Depois clique em “' + botaoBusca() + '” para tentar de novo.'; }
       return;
     }
     itens = r.itens; buscaFeita = true; horaBusca = r.quando || Date.now();
@@ -818,7 +838,7 @@ async function buscar() {
     avisarParados(paradosAgora());
   } catch (e) {
     $('status').className = 'erro'; $('status').textContent = 'Algo deu errado na consulta. Tente de novo.';
-  } finally { buscando = false; $('buscar').disabled = $('atualizar').disabled = false; carregando(false); posicionarEntrada(); }
+  } finally { buscando = false; $('buscar').disabled = restoLimiteLocal() > 0; $('atualizar').disabled = false; carregando(false); posicionarEntrada(); }
 }
 document.querySelectorAll('button[data-vista]').forEach(btn => btn.addEventListener('click', () => trocarVista(btn.dataset.vista)));
 const botoesAtalho = { peca: $('atalhoPeca'), preco: $('atalhoPreco'), abrir: $('atalhoAbrir') };
@@ -1012,7 +1032,7 @@ function atualizarEntrada() {
   atualizarRodape();
   posicionarEntrada();
 }
-$('buscar').addEventListener('click', () => buscar());
+$('buscar').addEventListener('click', () => { if (restoLimiteLocal() > 0) return; buscar(); });
 $('atualizar').addEventListener('click', () => {
   if (restoLimiteLocal() > 0) return;
   if (document.body.dataset.vista === 'vendidos') carregarHistorico(true);

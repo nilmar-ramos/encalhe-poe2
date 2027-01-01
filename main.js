@@ -369,6 +369,8 @@ ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
   if (cacheLoja.resultado && cacheLoja.chave === chaveLoja) {
     return Object.assign({}, cacheLoja.resultado, { recente: true, quando: cacheLoja.quando });
   }
+  const resto = restoLimiteTrade();
+  if (resto > 0) return falhaLimiteTrade(resto);
   try {
     const consultaLoja = { query: { status: { option: 'securable' }, filters: { trade_filters: { filters: { account: { input: conta } } } } }, sort: { indexed: 'asc' } };
     const busca = await requestJson(
