@@ -298,6 +298,66 @@ ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
   }
 });
 
+// Histórico oficial de vendas da aba da comerciante. O site limita essas leituras,
+// então a mesma liga só volta a ser pedida depois de 15 minutos.
+const cacheVendas = { liga: '', quando: 0, itens: [] };
+const INTERVALO_VENDAS = 15 * 60 * 1000;
+function itemDaVenda(entrada) {
+  const item = entrada && entrada.item;
+  const quando = Date.parse(entrada && entrada.time);
+  if (!item || Number.isNaN(quando)) return null;
+  const preco = entrada.price || {};
+  return {
+    id: String(entrada.item_id || item.id || ''),
+    nome: item.name || item.typeLine || '(sem nome)',
+    tipo: item.typeLine || '',
+    base: item.baseType || item.typeLine || '',
+    raridade: item.rarity || '',
+    frameType: item.frameType,
+    ilvl: item.ilvl || null,
+    corrompido: !!item.corrupted,
+    icone: item.icon || '',
+    propriedades: linhasPropriedade(item.properties),
+    requisitos: linhasPropriedade(item.requirements),
+    implicitos: linhasMod(item.implicitMods),
+    explicitos: linhasMod(item.explicitMods),
+    runas: linhasMod(item.runeMods),
+    encantos: linhasMod(item.enchantMods),
+    descricao: item.descrText || '',
+    sabor: Array.isArray(item.flavourText) ? item.flavourText.join(' ') : (item.flavourText || ''),
+    preco: preco.amount != null ? preco.amount : null,
+    moeda: preco.currency || '',
+    vendidoEm: new Date(quando).toISOString()
+  };
+}
+ipcMain.handle('historico-vendas', async (_event, liga, forcar) => {
+  liga = String(liga || '').trim();
+  if (!liga || liga.length > 80) return { ok: false, error: 'Escolha a liga para ver o histórico.' };
+  if (!(await sessaoTrade())) return { ok: false, error: 'Entre com a conta oficial para ver o histórico de vendas.' };
+  const fresco = cacheVendas.liga === liga && Date.now() - cacheVendas.quando < INTERVALO_VENDAS;
+  if (fresco && (!forcar || Date.now() - cacheVendas.quando < INTERVALO_VENDAS)) {
+    return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
+  }
+  try {
+    const r = await requestJson('https://www.pathofexile.com/api/trade2/history/' + encodeURIComponent(liga));
+    if (r.status === 401 || r.status === 403) return { ok: false, error: 'O trade pediu o login da conta oficial para mostrar o histórico. Entre de novo e tente outra vez.' };
+    if (r.status === 429 || consultaComplexa(r)) return await falhaTrade(r);
+    if (r.status !== 200 || !r.json || !Array.isArray(r.json.result)) {
+      return { ok: false, error: r.status === 200 ? 'O histórico de vendas veio vazio ou ilegível. Tente de novo daqui a pouco.' : erroAmigavel(r.status) };
+    }
+    const corte = Date.now() - 7 * 86400000;
+    const itens = r.json.result.map(itemDaVenda).filter(i => i && i.id && Date.parse(i.vendidoEm) >= corte)
+      .sort((a, b) => Date.parse(b.vendidoEm) - Date.parse(a.vendidoEm));
+    cacheVendas.liga = liga;
+    cacheVendas.quando = Date.now();
+    cacheVendas.itens = itens;
+    return { ok: true, itens, quando: cacheVendas.quando, recente: false };
+  } catch (e) {
+    if (cacheVendas.liga === liga && cacheVendas.itens.length) return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
+    return { ok: false, error: 'Falha de conexão com o site do trade. Confira a internet e tente de novo.' };
+  }
+});
+
 // ---- Login na página OFICIAL do Path of Exile ----
 // A senha é digitada só na página oficial (que oferece login via Steam).
 // O app nunca vê, pede, guarda ou envia senha. Depois do login, o app só

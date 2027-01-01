@@ -112,8 +112,8 @@ main { grid-column:2; grid-row:2; display:flex; flex-direction:column; min-width
 #painelEntrada .conta-box { max-width:430px; margin:0 auto; padding:20px; gap:12px; background:linear-gradient(var(--painel-2), var(--painel) 120px); }
 .vista { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; background:var(--painel); border:1px solid var(--borda); border-radius:14px; }
 body.entrada-centro #vistaAnuncios { display:none; }
-#resumo { flex:none; display:flex; flex-wrap:wrap; gap:8px; padding:12px 14px; background:linear-gradient(90deg, #3a1d1b, #211726 70%); border-bottom:1px solid var(--borda); }
-#resumo:empty { display:none; }
+#resumo, #resumoVendidos { flex:none; display:flex; flex-wrap:wrap; gap:8px; padding:12px 14px; background:linear-gradient(90deg, #3a1d1b, #211726 70%); border-bottom:1px solid var(--borda); }
+#resumo:empty, #resumoVendidos:empty { display:none; }
 .chip { display:inline-flex; align-items:baseline; gap:7px; padding:5px 12px; border:1px solid; border-radius:9px; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums; }
 .chip b { font-size:18px; }
 .chip.total { background:#2b2031; border-color:#7a6280; color:#fff; }
@@ -151,10 +151,12 @@ tr.mantido td { background:#1b1d2d; }
 .selo.tirar { color:var(--tirar); background:#391818; border-color:#96463f; }
 .selo.feito { color:var(--feito); background:#1c2338; border-color:#52658f; }
 .vazio { max-width:62ch; padding:18px 2px; color:var(--fraco); }
-#vendidos td.item { cursor:default; }
-#vendidos td.item .bloco { max-width:min(460px, 40vw); }
+#vendidos td.item { cursor:pointer; }
+#vendidos td.item .bloco { max-width:min(560px, 48vw); }
 #vendidos td.item .dica, #vendidos td.item .aba { max-width:100%; }
-#vendidos th:not(:first-child) { width:130px; }
+#vendidos th:not(:first-child) { width:150px; }
+#vendidos .venda { color:var(--texto); font-size:15px; }
+#vendidos .venda b { color:var(--ouro-claro); }
 .craft-corpo { padding:18px 18px 8px; max-width:110ch; }
 .craft-corpo p { margin:0 0 10px; }
 .craft-passo { font-size:18px; }

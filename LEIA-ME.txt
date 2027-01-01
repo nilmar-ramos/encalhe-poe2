@@ -25,7 +25,7 @@ WORKBENCH — como usar
    e a sessão de login guardada no app.
 4. Confira a liga e clique em "Ver meus anúncios".
 
-A janela tem uma barra à esquerda com Anúncios, Vendeu / saiu, Craft, Preço, Economia, Filtro e Comandos.
+A janela tem uma barra à esquerda com Anúncios, Histórico, Craft, Preço, Economia, Filtro e Comandos.
 Fechar a janela deixa o Workbench na bandeja do Windows. Os atalhos
 continuam ativos. Para encerrar o app, clique com o botão direito no
 ícone da bandeja e escolha Sair.
@@ -119,10 +119,10 @@ O que mais ele faz:
   site ainda não atualizou. O item volta a aparecer se o preço
   mudar, ou se você clicar em "Mostrar de novo". Quando o trade
   confirmar que o anúncio saiu, ele deixa de ocupar esse registro.
-- "Vendeu / saiu": comparando com a consulta anterior salva neste
-  computador, guarda o que saiu da lista no dia, com imagem, por
-  quanto estava e a hora em que o app percebeu. A lista recomeça a
-  cada dia. Clicar em "Sair" da conta também apaga essa lista.
+- "Histórico": lê no site do trade as vendas da aba da comerciante
+  e mostra só os últimos 7 dias, com imagem, preço e quando vendeu.
+  Pede o login da conta oficial. O site limita essa leitura, então
+  o app espera 15 minutos antes de pedir de novo.
 
 VERSÃO NOVA: ao abrir, o app confere no GitHub se saiu uma versão
 nova. Se saiu, aparece um botão na barra da esquerda. Clique nele:
