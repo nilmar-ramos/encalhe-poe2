@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('app', {
   entrarComConta: () => ipcRenderer.invoke('entrar-com-conta'),
   contaDaSessao: () => ipcRenderer.invoke('conta-da-sessao'),
   lerConfig: () => ipcRenderer.invoke('ler-config'),
+  restoLimiteTrade: () => ipcRenderer.invoke('resto-limite-trade'),
   salvarConfig: cfg => ipcRenderer.invoke('salvar-config', cfg),
   sairDaConta: () => ipcRenderer.invoke('sair-da-conta'),
   cotacao: liga => ipcRenderer.invoke('cotacao', liga),

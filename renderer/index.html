@@ -163,6 +163,7 @@ const $ = id => document.getElementById(id);
 const moedaPt = { exalted:'Exalted', chaos:'Chaos', divine:'Divine', regal:'Regal', alch:'Alchemy', alchemy:'Alchemy', vaal:'Vaal', aug:'Augmentation', transmute:'Transmutation', annul:'Annulment', mirror:'Mirror' };
 let itens = [], vendas = [], cotacao = null, cfg = { ignorados:[], baixados:{}, historico:{}, retirados:[], vendasVistas:{} }, focado = null, logado = false, cargas = 0, esperaTimer = 0, buscaFeita = false;
 let vendasQuando = 0, vendasLiga = '', vendasPedido = 0, vendasNovasChaves = [];
+let limiteAte = 0;
 function textoEspera(segundos) {
   const s = Math.max(0, Math.ceil(Number(segundos) || 0));
   const m = Math.floor(s / 60), r = s % 60;
@@ -171,6 +172,19 @@ function textoEspera(segundos) {
   return m + (m === 1 ? ' minuto' : ' minutos') + ' e ' + r + (r === 1 ? ' segundo' : ' segundos');
 }
 const botaoBusca = () => buscaFeita ? 'Atualizar' : 'Ver meus anúncios';
+function restoLimiteLocal() {
+  return Math.max(0, Math.ceil((limiteAte - Date.now()) / 1000));
+}
+function marcarLimiteLocal(segundos) {
+  const n = Math.max(0, Math.ceil(Number(segundos) || 0));
+  limiteAte = n ? Date.now() + n * 1000 : 0;
+}
+async function lerRestoLimite() {
+  if (!window.app || !window.app.restoLimiteTrade) return restoLimiteLocal();
+  const resto = Math.max(0, Math.ceil(Number(await window.app.restoLimiteTrade()) || 0));
+  marcarLimiteLocal(resto);
+  return resto;
+}
 function pararEspera() {
   clearInterval(esperaTimer);
   esperaTimer = 0;
@@ -178,11 +192,16 @@ function pararEspera() {
 }
 function mostrarLimite(segundos) {
   pararEspera();
+  marcarLimiteLocal(segundos);
   $('status').className = 'erro';
-  $('abrirTradeLimite').hidden = false;
+  const historico = document.body.dataset.vista === 'vendidos';
+  $('abrirTradeLimite').hidden = historico;
   const total = Math.max(0, Math.ceil(Number(segundos) || 0));
   if (!total) {
-    $('status').textContent = 'O trade limitou as consultas do app. Espere um pouco e clique em “' + botaoBusca() + '”. Pode abrir o trade no navegador.';
+    $('status').textContent = historico
+      ? 'O trade limitou o histórico. Espere um pouco. O histórico do site usa a mesma leitura da conta e também espera esse tempo.'
+      : 'O trade limitou as consultas do app. Espere um pouco e clique em “' + botaoBusca() + '”. Pode abrir o trade no navegador.';
+    posicionarEntrada();
     return;
   }
   const fim = Date.now() + total * 1000;
@@ -190,10 +209,19 @@ function mostrarLimite(segundos) {
     const resto = Math.ceil((fim - Date.now()) / 1000);
     if (resto <= 0) {
       pararEspera();
-      $('status').textContent = 'O tempo informado pelo trade acabou. Clique em “' + botaoBusca() + '”.';
+      marcarLimiteLocal(0);
+      $('status').className = '';
+      $('status').textContent = document.body.dataset.vista === 'vendidos'
+        ? 'O tempo informado pelo trade acabou. O histórico pode ser lido de novo.'
+        : 'O tempo informado pelo trade acabou. Clique em “' + botaoBusca() + '”.';
+      posicionarEntrada();
       return;
     }
-    $('status').textContent = 'O trade limitou as consultas do app. Faltam ' + textoEspera(resto) + '. Pode abrir o trade no navegador.';
+    $('status').className = 'erro';
+    $('status').textContent = document.body.dataset.vista === 'vendidos'
+      ? 'O trade limitou o histórico. Faltam ' + textoEspera(resto) + '. O histórico do site usa a mesma leitura da conta e também espera esse tempo.'
+      : 'O trade limitou as consultas do app. Faltam ' + textoEspera(resto) + '. Pode abrir o trade no navegador.';
+    posicionarEntrada();
   };
   tick();
   esperaTimer = setInterval(tick, 1000);
@@ -402,7 +430,7 @@ function posicionarEntrada() {
   document.body.classList.toggle('entrada-centro', noCentro);
   $('painelEntrada').classList.toggle('oculto', !noCentro);
   const outra = vista === 'craft' || vista === 'preco' || vista === 'economia' || vista === 'filtro' || vista === 'config';
-  $('atualizar').hidden = noCentro || outra || vista === 'anuncios' || (!buscaFeita && vista !== 'vendidos');
+  $('atualizar').hidden = noCentro || outra || vista === 'anuncios' || (!buscaFeita && vista !== 'vendidos') || restoLimiteLocal() > 0;
   $('lista').classList.toggle('oculto', noCentro);
   document.querySelector('.linha-status').classList.toggle('oculto', outra || !listaVisivel);
   $('retirados').classList.toggle('oculto', outra);
@@ -423,7 +451,7 @@ function trocarVista(nome) {
   posicionarEntrada();
   fecharCard();
   fecharMenu();
-  if (nome === 'vendidos') carregarHistorico(false);
+  if (nome === 'vendidos') lerRestoLimite().then(() => { posicionarEntrada(); carregarHistorico(false); });
 }
 function classeRaridade(item) {
   if (item.frameType === 3 || item.raridade === 'Unique') return 'unico';
@@ -664,14 +692,26 @@ async function carregarHistorico(forcar) {
   }
   const liga = $('liga').value;
   const meu = ++vendasPedido;
-  if (!vendas.length || vendasLiga !== liga) desenharVendidos('vazio', 'Lendo o histórico de vendas.');
+  const resto = await lerRestoLimite();
+  if (meu !== vendasPedido) return;
+  if (resto > 0) {
+    mostrarLimite(resto);
+    if (forcar) {
+      posicionarEntrada();
+      if (vendas.length && vendasLiga === liga) return;
+    }
+  }
+  if (!vendas.length || vendasLiga !== liga) desenharVendidos('vazio', resto > 0 ? 'O histórico espera o tempo informado pelo trade.' : 'Lendo o histórico de vendas.');
   try {
-    const r = await window.app.historicoVendas(liga, !!forcar);
+    const r = await window.app.historicoVendas(liga, !!forcar && restoLimiteLocal() <= 0);
     if (meu !== vendasPedido) return;
     if (!r || !r.ok) {
+      if (r && r.esperar) mostrarLimite(r.esperar);
       if (!vendas.length || vendasLiga !== liga) desenharVendidos('vazio', (r && r.error) || 'Não consegui ler o histórico de vendas.');
+      posicionarEntrada();
       return;
     }
+    if (r.esperar) mostrarLimite(r.esperar);
     if (!cotacao && window.app.cotacao) {
       const c = await window.app.cotacao(liga);
       if (meu !== vendasPedido) return;
@@ -974,6 +1014,7 @@ function atualizarEntrada() {
 }
 $('buscar').addEventListener('click', () => buscar());
 $('atualizar').addEventListener('click', () => {
+  if (restoLimiteLocal() > 0) return;
   if (document.body.dataset.vista === 'vendidos') carregarHistorico(true);
 });
 function recolherBarra(sim) {
@@ -1014,7 +1055,11 @@ $('avisoVendas').addEventListener('click', e => {
       logado = true;
       $('conta').value = sessao.conta;
       atualizarEntrada();
+      const resto = await lerRestoLimite();
+      if (resto > 0) mostrarLimite(resto);
       await buscar();
+      const ainda = await lerRestoLimite();
+      if (ainda > 0) mostrarLimite(ainda);
     }
   } catch (e) {}
   finally { carregando(false); }

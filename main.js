@@ -125,13 +125,17 @@ function cabecalhosObjeto(headers) {
   return o;
 }
 
-let limiteTradeAte = 0;
+let limiteTradeAte = Number(lerConfig().limiteTradeAte) || 0;
+if (limiteTradeAte < Date.now()) limiteTradeAte = 0;
 function restoLimiteTrade() {
   return Math.max(0, Math.ceil((limiteTradeAte - Date.now()) / 1000));
 }
 function marcarLimiteTrade(segundos) {
   const espera = Math.max(Number(segundos) || 0, 60);
   limiteTradeAte = Date.now() + espera * 1000;
+  const cfg = lerConfig();
+  cfg.limiteTradeAte = limiteTradeAte;
+  salvarConfig(cfg);
 }
 function pedidoComLimiteTrade(url) {
   return /\/api\/trade2\/(?:search|fetch|history)\b/.test(String(url || ''));
@@ -249,7 +253,7 @@ async function requestJson(url, options = {}) {
       return { status: 429, json: null, headers: { 'retry-after': String(resto) }, limitadoLocal: true };
     }
     ritmoTrade.marcarEnvio(familia);
-    const res = await requestJsonDireto(url, options);
+    const res = normalizarLimite(await requestJsonDireto(url, options));
     ritmoTrade.registrar(familia, res.headers, res.status);
     return res;
   } finally {
@@ -288,6 +292,17 @@ function mensagemLimiteHistorico(segundos) {
   const tempo = min + (min === 1 ? ' minuto' : ' minutos') + (resto ? ' e ' + resto + (resto === 1 ? ' segundo' : ' segundos') : '');
   return 'O trade limitou o histórico. Espere ' + tempo + '.' + fim;
 }
+function textoEsperaLimite(segundos) {
+  const n = Math.max(0, Math.ceil(Number(segundos) || 0));
+  if (!n) return 'um pouco';
+  if (n < 60) return n + (n === 1 ? ' segundo' : ' segundos');
+  const min = Math.floor(n / 60);
+  const resto = n % 60;
+  return min + (min === 1 ? ' minuto' : ' minutos') + (resto ? ' e ' + resto + (resto === 1 ? ' segundo' : ' segundos') : '');
+}
+function mensagemPrecoLimitado(segundos) {
+  return 'O trade limitou as consultas do app. Faltam ' + textoEsperaLimite(segundos) + '. A peça está na tela. A busca do preço espera esse tempo. Pode abrir o trade no navegador.';
+}
 
 function valorCabecalho(headers, nome) {
   if (!headers) return '';
@@ -303,6 +318,23 @@ function segundosRetry(headers) {
   const quando = Date.parse(bruto);
   if (!Number.isNaN(quando)) return Math.min(Math.max(0, Math.ceil((quando - Date.now()) / 1000)), 86400);
   return 0;
+}
+function segundosNaMensagem(json) {
+  const msg = String(json && json.error && json.error.message || '');
+  const m = msg.match(/aguardar\s+(\d+)\s+segundos/i) || msg.match(/(\d+)\s+segundos/i);
+  return m ? Math.min(Number(m[1]), 86400) : 0;
+}
+function respostaLimite(res) {
+  const err = res && res.json && res.json.error;
+  const msg = String(err && err.message || '');
+  return !!(res && (res.status === 429 || (err && err.code === 3) || /rate limit exceeded/i.test(msg)));
+}
+function normalizarLimite(res) {
+  if (!respostaLimite(res)) return res;
+  const seg = segundosRetry(res.headers) || segundosNaMensagem(res.json);
+  const headers = Object.assign({}, res.headers || {});
+  if (seg) headers['retry-after'] = String(seg);
+  return Object.assign({}, res, { status: 429, headers });
 }
 
 function consultaComplexa(res) {
@@ -321,7 +353,7 @@ async function falhaTrade(res) {
     };
   }
   if (res.status === 429) {
-    if (!res.limitadoLocal) marcarLimiteTrade(segundosRetry(res.headers));
+    if (!res.limitadoLocal) marcarLimiteTrade(segundosRetry(res.headers) || segundosNaMensagem(res.json));
     return falhaLimiteTrade(restoLimiteTrade());
   }
   return { ok: false, error: erroAmigavel(res.status), esperar: 0 };
@@ -446,6 +478,13 @@ ipcMain.handle('historico-vendas', async (_event, liga, forcar) => {
   liga = String(liga || '').trim();
   if (!liga || liga.length > 80) return { ok: false, error: 'Escolha a liga para ver o histórico.' };
   if (!(await sessaoTrade())) return { ok: false, error: 'Entre com a conta oficial para ver o histórico de vendas.' };
+  const resto = restoLimiteTrade();
+  if (resto > 0) {
+    if (cacheVendas.liga === liga && cacheVendas.itens.length) {
+      return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true, esperar: resto };
+    }
+    return { ok: false, esperar: resto, error: mensagemLimiteHistorico(resto) };
+  }
   const fresco = cacheVendas.liga === liga && Date.now() - cacheVendas.quando < INTERVALO_VENDAS;
   if (fresco && (!forcar || Date.now() - cacheVendas.quando < INTERVALO_VENDAS)) {
     return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
@@ -454,8 +493,10 @@ ipcMain.handle('historico-vendas', async (_event, liga, forcar) => {
     const r = await requestJson('https://www.pathofexile.com/api/trade2/history/' + encodeURIComponent(liga), { prioridade: 'fundo' });
     if (r.status === 401 || r.status === 403) return { ok: false, error: 'O trade pediu o login da conta oficial para mostrar o histórico. Entre de novo e tente outra vez.' };
     if (r.status === 429 || consultaComplexa(r)) {
-      if (cacheVendas.liga === liga && cacheVendas.itens.length) return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
       const falha = await falhaTrade(r);
+      if (cacheVendas.liga === liga && cacheVendas.itens.length) {
+        return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true, esperar: falha.esperar || 0 };
+      }
       if (falha.esperar) falha.error = mensagemLimiteHistorico(falha.esperar);
       return falha;
     }
@@ -597,6 +638,7 @@ ipcMain.handle('listar-ligas', async () => {
 });
 
 ipcMain.handle('ler-config', async () => lerConfig());
+ipcMain.handle('resto-limite-trade', async () => restoLimiteTrade());
 
 ipcMain.handle('salvar-config', async (event, cfg) => {
   const atual = lerConfig();
@@ -1610,7 +1652,32 @@ async function buscarAnuncios(plano, escolha, liga, emDivine, moeda) {
   }
   return { busca, consulta };
 }
+function telaPrecoSemBusca(plano, escolha, liga, segundos) {
+  const escolhaUsada = Preco.escolhaCopiada(escolha);
+  const consulta = Preco.montarConsulta(plano, escolhaUsada);
+  return {
+    titulo: tituloDaPeca(plano),
+    texto: textoDaPeca(plano),
+    modo: 'trade',
+    mods: escolhaUsada.mods,
+    quantos: escolhaUsada.quantos,
+    semCorrompido: escolhaUsada.semCorrompido,
+    mesmaBase: escolhaUsada.mesmaBase !== false,
+    nivelMin: escolhaUsada.nivelMin || null,
+    nivelPeca: plano.nivel || null,
+    basePeca: plano.base || '',
+    url: Preco.urlDaBusca(liga, consulta),
+    moedaPreco: moedaPrecoSalva(),
+    anuncios: [],
+    limitado: true,
+    esperar: Math.max(0, Math.ceil(Number(segundos) || 0)),
+    erro: true,
+    aviso: mensagemPrecoLimitado(segundos)
+  };
+}
 async function resultadoTrade(plano, escolha, liga, aoAndamento) {
+  const resto = restoLimiteTrade();
+  if (resto > 0) return telaPrecoSemBusca(plano, escolha, liga, resto);
   const cot = await obterCotacao(liga).catch(() => null);
   const emDivine = cot && cot.emDivine;
   const moeda = moedaPrecoSalva();
@@ -1716,6 +1783,12 @@ async function buscarPrecoSobMouse() {
     mostrarPreco();
     planoPreco = await planoDoItem(item, copia.texto);
     const escolha = escolhaPadrao(planoPreco);
+    const resto = restoLimiteTrade();
+    if (resto > 0) {
+      dadosPreco = Object.assign(telaPrecoSemBusca(planoPreco, escolha, liga, resto), { lendo: false });
+      mostrarPreco();
+      return;
+    }
     dadosPreco = {
       titulo: tituloDaPeca(planoPreco),
       texto: textoDaPeca(planoPreco),
@@ -1839,6 +1912,13 @@ ipcMain.handle('buscar-preco', async (event, escolha) => {
   if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return dadosPreco;
   if (!planoPreco) return dadosPreco;
   if (buscandoPreco) return dadosPreco;
+  const resto = restoLimiteTrade();
+  if (resto > 0) {
+    dadosPreco = Object.assign(telaPrecoSemBusca(planoPreco, aplicarEscolha(planoPreco, escolha || {}), ligaAtual(), resto), { lendo: false });
+    empurrarPreco();
+    if (janelaPreco && !janelaPreco.isDestroyed()) janelaPreco.webContents.send('preco-atualizado');
+    return dadosPreco;
+  }
   buscandoPreco = true;
   const proxima = aplicarEscolha(planoPreco, escolha || {});
   try {

@@ -265,7 +265,7 @@
       grade.hidden = troca || d.modo !== 'trade';
       acoes.hidden = troca;
       grade.classList.toggle('lendo', lendo);
-      buscarBtn.hidden = d.modo !== 'trade';
+      buscarBtn.hidden = d.modo !== 'trade' || !!d.limitado;
       buscarBtn.disabled = lendo || buscando;
       buscarSpin.hidden = !buscandoTrade;
       buscarTexto.textContent = buscandoTrade ? 'Buscando...' : 'Buscar de novo';
@@ -313,7 +313,7 @@
             const nome = [a.nome, a.nivel ? 'nível ' + a.nivel : ''].filter(Boolean).join(' · ');
             return '<article class="anuncio"><header><b>' + escapar(listado) + '</b><span class="quando">' + escapar(a.quando || '') + '</span></header><p class="quem"><span class="nome">' + escapar(nome) + '</span>' + (convertido ? '<span class="conv">' + escapar(convertido) + '</span>' : '') + '</p>' + modsLista + '</article>';
           }).join('')
-        : '<p class="sub">' + (d.lendo ? 'Buscando anúncios.' : (d.erro ? 'A busca não trouxe anúncios agora.' : 'Nenhum anúncio com esses filtros.')) + '</p>';
+        : '<p class="sub">' + (d.lendo ? 'Buscando anúncios.' : d.limitado ? 'Os anúncios esperam o tempo informado pelo trade.' : (d.erro ? 'A busca não trouxe anúncios agora.' : 'Nenhum anúncio com esses filtros.')) + '</p>';
     }
     function chaveMod(texto) {
       return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
