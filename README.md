@@ -27,7 +27,7 @@ npm start
 
 ## Lançar uma versão
 
-`npm run lancar` confere o que falta. Se houver alteração sem commit, usa a mensagem do comando, como `npm run lancar -- "Publica o Workbench com a busca geral da economia."`. Se o comando vier sem mensagem, pergunta no terminal e só segue se ela for escrita. Se o commit ainda não estiver no GitHub, envia. Se o envio falhar, para. Depois gera o `.exe` neste computador e publica o release. Quando a versão ainda é a do último release, o mesmo commit sobe para a seguinte, como `1.17.0` para `1.18.0`.
+`npm run lancar` confere o que falta. Se houver alteração sem commit, usa a mensagem do comando, como `npm run lancar -- "Publica o Workbench com a busca geral da economia."`. Se o comando vier sem mensagem, pergunta no terminal e só segue se ela for escrita. Se o commit já estiver feito, não pergunta de novo. Se o commit ainda não estiver no GitHub, envia. Se o envio falhar, para. Depois gera o `.exe` neste computador e publica o release. Quando a versão ainda é a do último release, o lançamento sobe para a seguinte, como `1.18.0` para `1.19.0`.
 
 Se a versão já estiver no `package.json` e o código já estiver no GitHub, `npm run publicar` só gera o `.exe` e sobe o release. O GitHub Actions não faz o build.
 

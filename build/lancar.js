@@ -74,6 +74,14 @@ function adiante() {
   return capturar('git', ['rev-list', '--count', 'origin/main..HEAD']);
 }
 
+function novosDesde(tag) {
+  try {
+    return capturar('git', ['rev-list', '--count', tag + '..HEAD']);
+  } catch (e) {
+    return '0';
+  }
+}
+
 function perguntar(texto) {
   if (!process.stdin.isTTY) falhar('Passe a mensagem no comando ou rode o lançamento no terminal.');
   return new Promise(resolve => {
@@ -110,7 +118,7 @@ async function main() {
   const ramo = capturar('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (ramo !== 'main') falhar('O lançamento sai só da branch main. Agora está em ' + ramo + '.');
 
-  rodar('git', ['fetch', 'origin', 'main']);
+  rodar('git', ['fetch', 'origin', 'main', '--tags']);
   const atras = capturar('git', ['rev-list', '--count', 'HEAD..origin/main']);
   if (atras !== '0') falhar('A main local está atrás da origin. Atualize antes de lançar.');
 
@@ -126,6 +134,11 @@ async function main() {
 
   const pendente = sujo();
   const precisaVersao = comparar(atual, publicado) === 0;
+  const tagPublicado = String(publicado).startsWith('v') ? String(publicado) : 'v' + publicado;
+  const novos = novosDesde(tagPublicado);
+  if (!pendente && precisaVersao && novos === '0') {
+    falhar('Não há mudança nova para publicar depois de ' + tagPublicado + '.');
+  }
   if (!pendente && !precisaVersao && adiante() === '0') {
     try {
       capturar('gh', ['release', 'view', 'v' + atual, '--repo', repo]);
@@ -135,13 +148,9 @@ async function main() {
     }
   }
 
-  if (pendente || precisaVersao) {
-    if (pendente) {
-      console.log('Há alterações sem commit:');
-      console.log(pendente);
-    } else {
-      console.log('O código já está commitado, mas a versão ' + atual + ' ainda é a do último release.');
-    }
+  if (pendente) {
+    console.log('Há alterações sem commit:');
+    console.log(pendente);
     if (precisaVersao) console.log('A versão sobe de ' + atual + ' para ' + proxima(publicado) + '.');
     const mensagem = await mensagemDoCommit();
     if (!mensagem) falhar('Sem mensagem, o lançamento parou.');
@@ -154,6 +163,13 @@ async function main() {
     atual = versaoAtual();
   } else {
     console.log('O commit já está feito.');
+    if (precisaVersao) {
+      atual = proxima(publicado);
+      console.log('A versão sobe de ' + versaoAtual() + ' para ' + atual + '.');
+      gravarVersao(atual);
+      rodar('git', ['add', '-A']);
+      rodar('git', ['commit', '-m', 'Publica o Workbench ' + atual + '.']);
+    }
   }
 
   if (comparar(atual, publicado) <= 0) falhar('A versão ' + atual + ' ainda não passou do release ' + publicado + '.');
