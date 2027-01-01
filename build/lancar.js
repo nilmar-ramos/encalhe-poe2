@@ -1,9 +1,10 @@
-// Sobe a versão, envia o código, gera o .exe e publica o release.
+// Confere commit e envio, gera o .exe e publica o release.
 // Uso: npm run lancar
 //      npm run lancar -- "Publica o Workbench com a busca geral da economia."
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const readline = require('readline');
 
 const raiz = path.join(__dirname, '..');
 const repo = 'nilmar-ramos/encalhe-poe2';
@@ -41,6 +42,10 @@ function proxima(versao) {
   return maior + '.' + (menor + 1) + '.0';
 }
 
+function versaoAtual() {
+  return JSON.parse(fs.readFileSync(path.join(raiz, 'package.json'), 'utf8')).version;
+}
+
 function gravarVersao(nova) {
   const pkgPath = path.join(raiz, 'package.json');
   const lockPath = path.join(raiz, 'package-lock.json');
@@ -65,68 +70,118 @@ function sujo() {
   return capturar('git', ['status', '--porcelain']);
 }
 
-function mensagemCommit(nova) {
-  const extra = process.argv.slice(2).join(' ').trim();
-  if (extra) return extra;
-  return 'Publica o Workbench ' + nova + '.';
+function adiante() {
+  return capturar('git', ['rev-list', '--count', 'origin/main..HEAD']);
 }
 
-try {
-  capturar('git', ['rev-parse', '--is-inside-work-tree']);
-} catch (e) {
-  falhar('Esta pasta não é um repositório git.');
+function perguntar(texto) {
+  if (!process.stdin.isTTY) falhar('Passe a mensagem no comando ou rode o lançamento no terminal.');
+  return new Promise(resolve => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    rl.question(texto, resposta => {
+      rl.close();
+      resolve(String(resposta || '').trim());
+    });
+  });
 }
 
-try {
-  capturar('gh', ['auth', 'status']);
-} catch (e) {
-  falhar('O GitHub CLI não está autenticado. Rode gh auth login.');
+async function mensagemDoCommit() {
+  const noComando = process.argv.slice(2).join(' ').trim();
+  if (noComando) {
+    console.log('Mensagem do commit: ' + noComando);
+    return noComando;
+  }
+  return perguntar('Mensagem do commit: ');
 }
 
-const ramo = capturar('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
-if (ramo !== 'main') falhar('O lançamento sai só da branch main. Agora está em ' + ramo + '.');
+async function main() {
+  try {
+    capturar('git', ['rev-parse', '--is-inside-work-tree']);
+  } catch (e) {
+    falhar('Esta pasta não é um repositório git.');
+  }
 
-rodar('git', ['fetch', 'origin', 'main']);
-const atras = capturar('git', ['rev-list', '--count', 'HEAD..origin/main']);
-if (atras !== '0') falhar('A main local está atrás da origin. Atualize antes de lançar.');
+  try {
+    capturar('gh', ['auth', 'status']);
+  } catch (e) {
+    falhar('O GitHub CLI não está autenticado. Rode gh auth login.');
+  }
 
-let publicado = '';
-try {
-  publicado = capturar('gh', ['release', 'view', '--repo', repo, '--json', 'tagName', '-q', '.tagName']);
-} catch (e) {
-  falhar('Não consegui ler o último release no GitHub.');
+  const ramo = capturar('git', ['rev-parse', '--abbrev-ref', 'HEAD']);
+  if (ramo !== 'main') falhar('O lançamento sai só da branch main. Agora está em ' + ramo + '.');
+
+  rodar('git', ['fetch', 'origin', 'main']);
+  const atras = capturar('git', ['rev-list', '--count', 'HEAD..origin/main']);
+  if (atras !== '0') falhar('A main local está atrás da origin. Atualize antes de lançar.');
+
+  let publicado = '';
+  try {
+    publicado = capturar('gh', ['release', 'view', '--repo', repo, '--json', 'tagName', '-q', '.tagName']);
+  } catch (e) {
+    falhar('Não consegui ler o último release no GitHub.');
+  }
+
+  let atual = versaoAtual();
+  if (comparar(atual, publicado) < 0) falhar('A versão do código (' + atual + ') está atrás do release ' + publicado + '.');
+
+  const pendente = sujo();
+  const precisaVersao = comparar(atual, publicado) === 0;
+  if (!pendente && !precisaVersao && adiante() === '0') {
+    try {
+      capturar('gh', ['release', 'view', 'v' + atual, '--repo', repo]);
+      falhar('O release v' + atual + ' já existe no GitHub e não há mudança nova.');
+    } catch (e) {
+      if (e && e.message && e.message.includes('já existe')) throw e;
+    }
+  }
+
+  if (pendente || precisaVersao) {
+    if (pendente) {
+      console.log('Há alterações sem commit:');
+      console.log(pendente);
+    } else {
+      console.log('O código já está commitado, mas a versão ' + atual + ' ainda é a do último release.');
+    }
+    if (precisaVersao) console.log('A versão sobe de ' + atual + ' para ' + proxima(publicado) + '.');
+    const mensagem = await mensagemDoCommit();
+    if (!mensagem) falhar('Sem mensagem, o lançamento parou.');
+    if (precisaVersao) {
+      atual = proxima(publicado);
+      gravarVersao(atual);
+    }
+    rodar('git', ['add', '-A']);
+    rodar('git', ['commit', '-m', mensagem]);
+    atual = versaoAtual();
+  } else {
+    console.log('O commit já está feito.');
+  }
+
+  if (comparar(atual, publicado) <= 0) falhar('A versão ' + atual + ' ainda não passou do release ' + publicado + '.');
+
+  try {
+    capturar('gh', ['release', 'view', 'v' + atual, '--repo', repo]);
+    falhar('O release v' + atual + ' já existe no GitHub.');
+  } catch (e) {
+    if (e && e.message && e.message.includes('já existe')) throw e;
+  }
+
+  if (adiante() !== '0') {
+    console.log('Falta enviar o commit para o GitHub.');
+    try {
+      rodar('git', ['push', 'origin', 'HEAD']);
+    } catch (e) {
+      falhar('O envio não passou. O release não foi criado.');
+    }
+    if (adiante() !== '0') falhar('O envio não passou. O release não foi criado.');
+  } else {
+    console.log('O código já está no GitHub.');
+  }
+
+  rodar('npm', ['run', 'publicar']);
+  console.log('Workbench ' + atual + ' publicado.');
 }
 
-const atual = require('../package.json').version;
-const pendente = sujo();
-const adiante = capturar('git', ['rev-list', '--count', 'origin/main..HEAD']);
-let versao = atual;
-
-if (comparar(atual, publicado) < 0) falhar('A versão do código (' + atual + ') está atrás do release ' + publicado + '.');
-
-if (comparar(atual, publicado) === 0) {
-  if (!pendente && adiante === '0') falhar('Não há mudança nova para publicar depois de ' + publicado + '.');
-  versao = proxima(publicado);
-  console.log('Sobe a versão de ' + atual + ' para ' + versao + '.');
-  gravarVersao(versao);
-} else {
-  console.log('A versão ' + atual + ' ainda não tem release. Segue com ela.');
-}
-
-try {
-  capturar('gh', ['release', 'view', 'v' + versao, '--repo', repo]);
-  falhar('O release v' + versao + ' já existe no GitHub.');
-} catch (e) {
-  if (e && e.message && e.message.includes('já existe')) throw e;
-}
-
-if (sujo()) {
-  rodar('git', ['add', '-A']);
-  rodar('git', ['commit', '-m', mensagemCommit(versao)]);
-}
-
-const aindaAdiante = capturar('git', ['rev-list', '--count', 'origin/main..HEAD']);
-if (aindaAdiante !== '0') rodar('git', ['push', 'origin', 'HEAD']);
-
-rodar('npm', ['run', 'publicar']);
-console.log('Workbench ' + versao + ' publicado.');
+main().catch(err => {
+  console.error(err && err.message ? err.message : err);
+  process.exit(1);
+});
