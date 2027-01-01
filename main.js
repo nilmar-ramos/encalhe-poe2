@@ -574,6 +574,21 @@ function paraExalted(preco, moeda, emDivine) {
   if (preco == null || !emDivine[id] || !emDivine.exalted) return null;
   return preco * emDivine[id] / emDivine.exalted;
 }
+const MOEDAS_PRECO = ['chaos', 'exalted', 'divine'];
+function moedaPrecoSalva() {
+  const moeda = lerConfig().moedaPreco;
+  return MOEDAS_PRECO.includes(moeda) ? moeda : 'exalted';
+}
+function paraMoeda(preco, moeda, destino, emDivine) {
+  const id = moeda === 'alchemy' ? 'alch' : moeda;
+  if (preco == null || !emDivine || !emDivine[id] || !emDivine[destino]) return null;
+  return preco * emDivine[id] / emDivine[destino];
+}
+function textoNaMoeda(valor, moeda) {
+  if (!(valor > 0)) return '';
+  const n = valor >= 100 ? Math.round(valor) : valor >= 1 ? Math.round(valor * 10) / 10 : Math.round(valor * 100) / 100;
+  return n.toLocaleString('pt-BR') + ' ' + moedaPt(moeda);
+}
 const mediana = arr => { const s = [...arr].sort((a, b) => a - b); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // ---- Comparação com o mercado, sob demanda por item, com cache de 15 min ----
@@ -758,7 +773,8 @@ ipcMain.on('guia-fechar', event => {
 // ---- Atalhos: o padrão pode estar ocupado por outro programa ----
 const ATALHOS_PADRAO = {
   peca: 'F9',
-  preco: 'F8'
+  preco: 'F8',
+  abrir: 'F7'
 };
 const ATALHO_PECA_ANTIGO = 'CommandOrControl+Shift+O';
 let estadoAtalhos = { peca: false, preco: false };
@@ -783,7 +799,7 @@ function dadosAtalhos() {
   const atalhos = atalhosSalvos();
   return {
     atalhos,
-    textos: { peca: textoAtalho(atalhos.peca), preco: textoAtalho(atalhos.preco) },
+    textos: { peca: textoAtalho(atalhos.peca), preco: textoAtalho(atalhos.preco), abrir: textoAtalho(atalhos.abrir) },
     ok: estadoAtalhos
   };
 }
@@ -1315,13 +1331,21 @@ async function precoDeTroca(item, texto, liga) {
     if (!linha || !(linha.primaryValue > 0)) continue;
     const rates = (overview.core && overview.core.rates) || {};
     const pilha = Preco.pilhaDoTexto(texto);
-    const unidade = textoValorDivine(linha.primaryValue, rates);
-    const valorPilha = pilha > 1 ? textoValorDivine(linha.primaryValue * pilha, rates) : '';
+    const moeda = moedaPrecoSalva();
+    const cot = await obterCotacao(liga).catch(() => null);
+    const emDivine = (cot && cot.emDivine) || null;
+    const unidadeValor = emDivine ? paraMoeda(linha.primaryValue, 'divine', moeda, emDivine) : null;
+    const unidade = unidadeValor != null ? textoNaMoeda(unidadeValor, moeda) : textoValorDivine(linha.primaryValue, rates);
+    const pilhaValor = pilha > 1 && emDivine ? paraMoeda(linha.primaryValue * pilha, 'divine', moeda, emDivine) : null;
+    const valorPilha = pilha > 1 ? (pilhaValor != null ? textoNaMoeda(pilhaValor, moeda) : textoValorDivine(linha.primaryValue * pilha, rates)) : '';
     return {
       ok: true,
       destaque: unidade,
       pilha,
       valorPilha,
+      valorDivine: linha.primaryValue,
+      moedaPreco: moeda,
+      emDivine,
       detalhe: pilha > 1
         ? 'Cada unidade. A pilha de ' + pilha + ' vale cerca de ' + valorPilha + '.'
         : 'Preço de troca no Faustus. Dentro do jogo o valor pode variar um pouco.',
@@ -1353,7 +1377,7 @@ function quandoAnuncio(iso) {
   if (h < 48) return h + ' h';
   return Math.round(h / 24) + ' d';
 }
-async function consultarAnuncios(liga, consulta, emDivine) {
+async function consultarAnuncios(liga, consulta, emDivine, moeda) {
   const resto = restoLimiteTrade();
   if (resto > 0) return falhaLimiteTrade(resto);
   const host = consulta.host;
@@ -1368,6 +1392,7 @@ async function consultarAnuncios(liga, consulta, emDivine) {
   const anuncios = (det.json.result || []).filter(x => x && x.item && x.listing).map(x => {
     const preco = x.listing.price || {};
     const emEx = emDivine ? paraExalted(Number(preco.amount), preco.currency, emDivine) : null;
+    const naMoeda = emDivine ? paraMoeda(Number(preco.amount), preco.currency, moeda, emDivine) : null;
     const mods = []
       .concat(
         linhasMod(x.item.implicitMods),
@@ -1383,9 +1408,10 @@ async function consultarAnuncios(liga, consulta, emDivine) {
       nome: x.item.name || x.item.typeLine || 'Anúncio',
       base: x.item.typeLine || '',
       nivel: x.item.ilvl || null,
-      preco: emEx != null ? textoExalted(emEx) : textoAnuncio(x),
+      preco: naMoeda != null ? textoNaMoeda(naMoeda, moeda) : textoAnuncio(x),
       precoOriginal: textoAnuncio(x),
       exalted: emEx,
+      valorMoeda: naMoeda,
       quando: quandoAnuncio(x.listing.indexed),
       mods
     };
@@ -1452,9 +1478,9 @@ function textoDaPeca(plano) {
   if (plano.corrompido) partes.push('corrompido');
   return partes.join(' · ');
 }
-async function buscarAnuncios(plano, escolha, liga, emDivine) {
+async function buscarAnuncios(plano, escolha, liga, emDivine, moeda) {
   const consulta = Preco.montarConsulta(plano, escolha);
-  let busca = await consultarAnuncios(liga, consulta, emDivine);
+  let busca = await consultarAnuncios(liga, consulta, emDivine, moeda);
   const limite = busca && !busca.ok && (busca.esperar > 0 || /limitou as consultas/.test(String(busca.error || '')));
   if (!busca.ok && !limite && plano.idioma === 'br') {
     const en = await dadosTrade('us');
@@ -1466,7 +1492,7 @@ async function buscarAnuncios(plano, escolha, liga, emDivine) {
     });
     if (planoEn.base !== plano.base || planoEn.nome !== plano.nome) {
       const consultaEn = Preco.montarConsulta(planoEn, escolha);
-      busca = await consultarAnuncios(liga, consultaEn, emDivine);
+      busca = await consultarAnuncios(liga, consultaEn, emDivine, moeda);
       if (busca.ok) {
         consulta.host = consultaEn.host;
         consulta.body = consultaEn.body;
@@ -1478,9 +1504,10 @@ async function buscarAnuncios(plano, escolha, liga, emDivine) {
 async function resultadoTrade(plano, escolha, liga, aoAndamento) {
   const cot = await obterCotacao(liga).catch(() => null);
   const emDivine = cot && cot.emDivine;
+  const moeda = moedaPrecoSalva();
   const escolhaInicial = Preco.escolhaCopiada(escolha);
   let escolhaUsada = escolhaInicial;
-  let { busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine);
+  let { busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine, moeda);
   let afrouxou = false;
   if (busca.ok && !busca.total) {
     const passos = Preco.buscasAfrouxadas(escolhaInicial);
@@ -1490,7 +1517,7 @@ async function resultadoTrade(plano, escolha, liga, aoAndamento) {
       await sleep(2500);
       escolhaUsada = proxima;
       afrouxou = true;
-      ({ busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine));
+      ({ busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine, moeda));
       if (!busca.ok || busca.total) break;
     }
   }
@@ -1505,7 +1532,9 @@ async function resultadoTrade(plano, escolha, liga, aoAndamento) {
     nivelMin: escolhaUsada.nivelMin || null,
     nivelPeca: plano.nivel || null,
     basePeca: plano.base || '',
-    url: Preco.urlDaBusca(liga, consulta)
+    url: Preco.urlDaBusca(liga, consulta),
+    moedaPreco: moeda,
+    emDivine: emDivine || null
   };
   if (!busca.ok) {
     return Object.assign(baseDados, {
@@ -1514,9 +1543,9 @@ async function resultadoTrade(plano, escolha, liga, aoAndamento) {
       anuncios: []
     });
   }
-  const valores = busca.anuncios.map(a => a.exalted).filter(v => v > 0);
+  const valores = busca.anuncios.map(a => a.valorMoeda).filter(v => v > 0);
   const menor = busca.anuncios[0];
-  const medianaTxt = valores.length ? textoExalted(mediana(valores)) : '';
+  const medianaTxt = valores.length ? textoNaMoeda(mediana(valores), moeda) : '';
   const avisoAfrouxado = afrouxou ? Preco.textoDoAfrouxamento(escolhaInicial, escolhaUsada) : '';
   const precoListado = menor ? (menor.precoOriginal || menor.preco) : '';
   const convertido = !!(menor && menor.preco && menor.precoOriginal && menor.preco !== menor.precoOriginal);
@@ -1570,6 +1599,9 @@ async function buscarPrecoSobMouse() {
         detalhe: troca.ok ? troca.detalhe : '',
         pilha: troca.ok ? troca.pilha : 1,
         valorPilha: troca.ok ? troca.valorPilha : '',
+        valorDivine: troca.ok ? troca.valorDivine : null,
+        moedaPreco: troca.moedaPreco || moedaPrecoSalva(),
+        emDivine: troca.emDivine || null,
         aviso: troca.aviso,
         erro: !troca.ok,
         lendo: false
@@ -1662,6 +1694,49 @@ ipcMain.on('preco-mouse', (event, dentro) => {
   if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
   if (dentro) w.setIgnoreMouseEvents(false);
   else w.setIgnoreMouseEvents(true, { forward: true });
+});
+function aplicarMoedaPreco(dados, moeda) {
+  if (!dados) return dados;
+  const emDivine = dados.emDivine;
+  const saida = Object.assign({}, dados, { moedaPreco: moeda });
+  if (dados.modo === 'troca' && dados.valorDivine > 0 && emDivine) {
+    const unidade = paraMoeda(dados.valorDivine, 'divine', moeda, emDivine);
+    const pilha = Number(dados.pilha) || 1;
+    const pilhaValor = pilha > 1 ? paraMoeda(dados.valorDivine * pilha, 'divine', moeda, emDivine) : null;
+    if (unidade != null) saida.destaque = textoNaMoeda(unidade, moeda);
+    if (pilhaValor != null) {
+      saida.valorPilha = textoNaMoeda(pilhaValor, moeda);
+      saida.detalhe = 'Cada unidade. A pilha de ' + pilha + ' vale cerca de ' + saida.valorPilha + '.';
+    }
+    return saida;
+  }
+  if (dados.modo !== 'trade' || !Array.isArray(dados.anuncios)) return saida;
+  const anuncios = dados.anuncios.map(a => {
+    const valor = emDivine && a.exalted != null ? paraMoeda(a.exalted, 'exalted', moeda, emDivine) : null;
+    return Object.assign({}, a, {
+      valorMoeda: valor,
+      preco: valor != null ? textoNaMoeda(valor, moeda) : (a.precoOriginal || a.preco)
+    });
+  });
+  const menor = anuncios[0];
+  const valores = anuncios.map(a => a.valorMoeda).filter(v => v > 0);
+  const convertido = !!(menor && menor.preco && menor.precoOriginal && menor.preco !== menor.precoOriginal);
+  const medianaTxt = valores.length ? textoNaMoeda(mediana(valores), moeda) : '';
+  const totalTxt = String(dados.detalhe || '').match(/^(\d+ anúncios? com compra imediata\.)/);
+  saida.anuncios = anuncios;
+  if (totalTxt) {
+    saida.detalhe = totalTxt[1] + (convertido ? ' Cerca de ' + menor.preco + '.' : '') + (medianaTxt ? ' Mediana dos mais baratos: ' + medianaTxt + '.' : ' O menor preço está em cima.');
+  }
+  return saida;
+}
+ipcMain.handle('preco-moeda', (event, moeda) => {
+  if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return dadosPreco;
+  const escolhida = MOEDAS_PRECO.includes(moeda) ? moeda : 'exalted';
+  const cfg = lerConfig();
+  cfg.moedaPreco = escolhida;
+  salvarConfig(cfg);
+  dadosPreco = aplicarMoedaPreco(dadosPreco, escolhida);
+  return dadosPreco;
 });
 ipcMain.handle('buscar-preco', async (event, escolha) => {
   if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return dadosPreco;
@@ -2178,7 +2253,8 @@ function registrarAtalhos() {
   const atalhos = atalhosSalvos();
   estadoAtalhos = {
     peca: globalShortcut.register(atalhos.peca, () => { buscarPecaSobMouse(); }),
-    preco: globalShortcut.register(atalhos.preco, () => { buscarPrecoSobMouse(); })
+    preco: globalShortcut.register(atalhos.preco, () => { buscarPrecoSobMouse(); }),
+    abrir: globalShortcut.register(atalhos.abrir, () => { mostrarJanela(); })
   };
   if (jogoNaFrente) ligarTeclasComando();
   const ocupados = Object.keys(estadoAtalhos).filter(chave => !estadoAtalhos[chave]).map(chave => textoAtalho(atalhos[chave]));

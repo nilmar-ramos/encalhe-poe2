@@ -27,8 +27,11 @@ WORKBENCH — como usar
 
 A janela tem uma barra à esquerda com Anúncios, Histórico, Craft, Preço, Economia, Filtro e Comandos.
 Fechar a janela deixa o Workbench na bandeja do Windows. Os atalhos
-continuam ativos. Para encerrar o app, clique com o botão direito no
-ícone da bandeja e escolha Sair.
+continuam ativos. Com o app na bandeja, F7 traz a janela de volta,
+mesmo com o jogo na frente. Para mudar essa tecla, abra Craft.
+Para encerrar o app, clique com o botão direito no
+ícone da bandeja e escolha Sair. Se o Workbench estiver fechado
+de vez, abra o arquivo de novo.
 Em Craft, passe o mouse na peça dentro do jogo e aperte F9.
 O app lê essa peça e abre, por cima do jogo, a janela com os modificadores.
 Ela mostra o que já veio, os prefixos e sufixos, e as outras listas da peça.
@@ -46,7 +49,8 @@ Em Preço, passe o mouse no item dentro do jogo e aperte F8.
 Moedas, essências, runas, fragmentos e gemas brutas mostram o preço
 de troca. Equipamentos buscam os anúncios de compra imediata no trade.
 O preço do anúncio aparece como foi listado.
-Quando a moeda não é Exalted, a comparação em Exalted fica ao lado.
+Na janela de preço, escolha Chaos, Exalted ou Divine. A comparação
+ao lado do anúncio e a mediana usam a moeda escolhida.
 Na lista dos mais baratos, o modificador que entra na busca fica em destaque e o número fica em negrito.
 Arraste o topo dessa janela para mover e puxe o canto para mudar o tamanho.
 Fora do painel, o clique passa para o jogo.

@@ -46,6 +46,8 @@
   .passo input[type="number"]::-webkit-outer-spin-button, .passo input[type="number"]::-webkit-inner-spin-button { appearance:none; margin:0; }
   .mod .sem { color:var(--fraco); font-size:13px; }
   .resumo { flex:none; margin:0 0 8px; }
+  .resumo-topo { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 8px; }
+  .resumo-topo h2 { margin:0; }
   .preco-grande { margin:0; font:700 32px/1.05 var(--titulo); color:var(--ouro-claro); font-variant-numeric:tabular-nums; }
   .sub { margin:4px 0 0; color:var(--fraco); }
   #detalhe span { display:block; }
@@ -62,6 +64,12 @@
   .anuncio li:last-child { margin-bottom:0; }
   .anuncio li.bate { color:var(--ouro-claro); }
   .anuncio .n { font-weight:700; font-variant-numeric:tabular-nums; }
+  .moedas { display:flex; gap:6px; flex:none; }
+  .moedas[hidden] { display:none; }
+  .moedas button { height:30px; padding:0 8px; font-size:13px; }
+  .moedas button.on { border-color:var(--borda-viva); background:var(--brasa-2); color:#fff; }
+  body.troca .moedas { justify-content:center; margin-top:4px; }
+  body.troca .moedas button { height:34px; padding:0 10px; font-size:14px; }
   .acoes { display:flex; justify-content:flex-end; gap:8px; flex:none; }
   button { height:40px; padding:0 14px; border:1px solid var(--borda); border-radius:8px; background:var(--painel-2); color:var(--texto); cursor:pointer; font-weight:700; }
   #buscar { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-width:11.5rem; }
@@ -125,7 +133,14 @@
         </div>
         <div id="listaCol">
           <div class="resumo">
-            <h2>Mais baratos agora</h2>
+            <div class="resumo-topo">
+              <h2>Mais baratos agora</h2>
+              <div id="moedas" class="moedas" hidden>
+                <button type="button" data-moeda="chaos">Chaos</button>
+                <button type="button" data-moeda="exalted">Exalted</button>
+                <button type="button" data-moeda="divine">Divine</button>
+              </div>
+            </div>
             <p class="preco-grande" id="destaque" hidden></p>
             <p class="sub" id="detalhe" hidden></p>
           </div>
@@ -167,6 +182,7 @@
     const buscarSpin = buscarBtn.querySelector('.spin');
     const abrirSite = document.getElementById('abrirSite');
     const puxar = document.getElementById('puxar');
+    const moedasEl = document.getElementById('moedas');
     let dados = null;
     let puxando = null;
     let buscando = false;
@@ -230,6 +246,14 @@
       carregandoTexto.textContent = d.aviso || 'Buscando o preço.';
       const troca = d.modo === 'troca';
       document.body.classList.toggle('troca', troca);
+      const moeda = d.moedaPreco || 'exalted';
+      const destinoMoedas = troca ? pilhaTroca : document.querySelector('.resumo-topo');
+      if (moedasEl.parentElement !== destinoMoedas) {
+        if (troca) pilhaTroca.after(moedasEl);
+        else destinoMoedas.appendChild(moedasEl);
+      }
+      moedasEl.hidden = lendo || (d.modo !== 'trade' && d.modo !== 'troca');
+      moedasEl.querySelectorAll('button').forEach(btn => btn.classList.toggle('on', btn.dataset.moeda === moeda));
       destaqueTroca.hidden = lendo || !troca || !d.destaque;
       rotuloTroca.hidden = lendo || !troca || !d.destaque;
       const pilhaVista = troca ? pilhaDaTroca(d) : null;
@@ -339,6 +363,48 @@
       tamanhoPedido = chave;
       window.preco.ajustar({ compacta: true, largura: 560, altura });
     }
+    function textoMoedaPrevia(valor, moeda) {
+      const nome = { chaos: 'Chaos', exalted: 'Exalted', divine: 'Divine' }[moeda] || moeda;
+      const n = valor >= 100 ? Math.round(valor) : valor >= 1 ? Math.round(valor * 10) / 10 : Math.round(valor * 100) / 100;
+      return n.toLocaleString('pt-BR') + ' ' + nome;
+    }
+    function listadoPrevia(texto) {
+      const s = String(texto || '');
+      const n = Number(s.replace(/\./g, '').replace(',', '.').replace(/[^\d.]/g, ''));
+      const moeda = /chaos/i.test(s) ? 'chaos' : /divine/i.test(s) ? 'divine' : /exalted/i.test(s) ? 'exalted' : '';
+      return n > 0 && moeda ? { n, moeda } : null;
+    }
+    function converterPrevia(d, moeda) {
+      const emDivine = { divine: 1, exalted: 0.05, chaos: 0.025 };
+      if (d && d.modo === 'troca') {
+        const unidade = d.valorDivine > 0 ? d.valorDivine / emDivine[moeda] : null;
+        const pilha = Number(d.pilha) || 1;
+        const saida = Object.assign({}, d, { moedaPreco: moeda });
+        if (unidade != null) saida.destaque = textoMoedaPrevia(unidade, moeda);
+        if (pilha > 1 && d.valorDivine > 0) {
+          saida.valorPilha = textoMoedaPrevia(d.valorDivine * pilha / emDivine[moeda], moeda);
+          saida.detalhe = 'Cada unidade. A pilha de ' + pilha + ' vale cerca de ' + saida.valorPilha + '.';
+        }
+        return saida;
+      }
+      const anuncios = (d.anuncios || []).map(a => {
+        const origem = listadoPrevia(a.precoOriginal || a.preco);
+        const valor = origem ? origem.n * emDivine[origem.moeda] / emDivine[moeda] : null;
+        return Object.assign({}, a, { preco: valor != null ? textoMoedaPrevia(valor, moeda) : a.precoOriginal });
+      });
+      const menor = anuncios[0];
+      const convertido = menor && menor.preco && menor.precoOriginal && menor.preco !== menor.precoOriginal;
+      const valores = anuncios.map(a => {
+        const origem = listadoPrevia(a.precoOriginal || a.preco);
+        return origem ? origem.n * emDivine[origem.moeda] / emDivine[moeda] : null;
+      }).filter(v => v > 0).sort((a, b) => a - b);
+      const mediana = valores.length ? (valores.length % 2 ? valores[Math.floor(valores.length / 2)] : (valores[valores.length / 2 - 1] + valores[valores.length / 2]) / 2) : null;
+      return Object.assign({}, d, {
+        moedaPreco: moeda,
+        anuncios,
+        detalhe: anuncios.length + (anuncios.length === 1 ? ' anúncio' : ' anúncios') + ' com compra imediata.' + (convertido ? ' Cerca de ' + menor.preco + '.' : '') + (mediana != null ? ' Mediana dos mais baratos: ' + textoMoedaPrevia(mediana, moeda) + '.' : '')
+      });
+    }
     function aplicar(d) {
       dados = d || {};
       if (d && d.quantos) quantos.value = String(d.quantos);
@@ -381,6 +447,16 @@
     document.getElementById('fechar').addEventListener('click', fecharOverlay);
     buscarBtn.addEventListener('click', buscarDeNovo);
     abrirSite.addEventListener('click', () => { if (window.preco && window.preco.abrirSite) window.preco.abrirSite(); });
+    moedasEl.addEventListener('click', async e => {
+      const btn = e.target.closest('button[data-moeda]');
+      if (!btn || buscando) return;
+      const moeda = btn.dataset.moeda;
+      if (window.preco && window.preco.escolherMoeda) {
+        try { aplicar(await window.preco.escolherMoeda(moeda)); } catch (err) {}
+        return;
+      }
+      aplicar(converterPrevia(dados, moeda));
+    });
     usarNivel.addEventListener('change', () => { nivelMin.disabled = !usarNivel.checked; });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharOverlay(); });
     modsEl.addEventListener('click', e => {
@@ -437,8 +513,9 @@
         texto: 'Capacete · Raro · nível 82',
         modo: 'trade',
         aviso: 'Poucos anúncios. Confira no site do trade.',
+        moedaPreco: 'exalted',
         destaque: '19 Chaos',
-        detalhe: '3 anúncios com compra imediata. Cerca de 351 Exalted. Mediana dos mais baratos: 462 Exalted.',
+        detalhe: '3 anúncios com compra imediata. Cerca de 9,5 Exalted. Mediana dos mais baratos: 12,5 Exalted.',
         basePeca: 'Capacete',
         nivelPeca: 82,
         mesmaBase: true,
@@ -449,8 +526,9 @@
           { i: 3, texto: 'Velocidade de conjuração aumentada em 20(19-20)%', lado: 'sufixo', tier: 2, valor: 20, faixaMin: 19, faixaMax: 20, stat: 'explicit.cast', minimo: 20, ligado: true }
         ],
         anuncios: [
-          { preco: '351 Exalted', precoOriginal: '19 Chaos', nome: 'Capacete raro', nivel: 81, quando: '31 h', mods: ['Raridade de itens encontrados aumentada em 16%', 'Dano mágico aumentado em 42%', 'Armadura aumentada em 45%', '+139 de vida máxima', 'Velocidade de conjuração aumentada em 20%', '+33 à Inteligência', '+39% à resistência a dano elétrico'] },
-          { preco: '462 Exalted', precoOriginal: '25 Chaos', nome: 'Capacete raro', nivel: 80, quando: '9 d', mods: ['Raridade de itens encontrados aumentada em 20%', 'Dano mágico aumentado em 32%', '+35 de espírito', 'Bônus de dano crítico aumentado em 34%', '+38% à resistência a dano elétrico'] }
+          { preco: '9,5 Exalted', precoOriginal: '19 Chaos', nome: 'Capacete raro', nivel: 81, quando: '31 h', mods: ['Raridade de itens encontrados aumentada em 16%', 'Dano mágico aumentado em 42%', 'Armadura aumentada em 45%', '+139 de vida máxima', 'Velocidade de conjuração aumentada em 20%', '+33 à Inteligência', '+39% à resistência a dano elétrico'] },
+          { preco: '12,5 Exalted', precoOriginal: '25 Chaos', nome: 'Capacete raro', nivel: 80, quando: '9 d', mods: ['Raridade de itens encontrados aumentada em 20%', 'Dano mágico aumentado em 32%', '+35 de espírito', 'Bônus de dano crítico aumentado em 34%', '+38% à resistência a dano elétrico'] },
+          { preco: '14 Exalted', precoOriginal: '28 Chaos', nome: 'Capacete raro', nivel: 82, quando: '2 d', mods: ['Raridade de itens encontrados aumentada em 18%', 'Dano mágico aumentado em 40%', '+141 de vida máxima', 'Velocidade de conjuração aumentada em 19%'] }
         ],
         url: 'https://www.pathofexile.com/trade2',
         quantos: 4,

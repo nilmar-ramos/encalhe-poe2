@@ -109,6 +109,8 @@
           <p class="craft-atalhos-titulo">Atalhos</p>
           <p class="craft-nota">Se outro programa já usa a combinação, escolha outra. Clique no atalho e aperte F1 a F12, ou uma tecla junto com Ctrl, Alt ou Shift.</p>
           <div class="craft-atalho"><span>Ler a peça sob o mouse</span><button type="button" id="atalhoPeca">F9</button></div>
+          <div class="craft-atalho"><span>Abrir o Workbench</span><button type="button" id="atalhoAbrir">F7</button></div>
+          <p class="craft-nota">Com o app na bandeja, <b id="atalhoAbrirTexto">F7</b> traz a janela de volta. Vale também com o jogo na frente.</p>
           <p id="atalhoEstado" class="craft-nota" hidden></p>
         </div>
         <p class="craft-nota">Fechar a janela deixa o Workbench na bandeja, com os atalhos ativos. Para encerrar, use Sair no ícone da bandeja.</p>
@@ -117,6 +119,7 @@
     <section class="vista oculto" id="vistaPreco">
       <div class="craft-corpo">
         <p class="craft-passo">No jogo, passe o mouse no item e aperte <b id="atalhoPrecoTexto">F8</b>.</p>
+        <p class="craft-nota">Na janela de preço, escolha Chaos, Exalted ou Divine. O anúncio continua com o preço listado, e a comparação ao lado usa a moeda escolhida.</p>
         <div class="craft-atalhos">
           <p class="craft-atalhos-titulo">Atalhos</p>
           <p class="craft-nota">Se outro programa já usa a combinação, escolha outra. Clique no atalho e aperte F1 a F12, ou uma tecla junto com Ctrl, Alt ou Shift.</p>
@@ -774,13 +777,14 @@ async function buscar() {
   } finally { buscando = false; $('buscar').disabled = $('atualizar').disabled = false; carregando(false); posicionarEntrada(); }
 }
 document.querySelectorAll('button[data-vista]').forEach(btn => btn.addEventListener('click', () => trocarVista(btn.dataset.vista)));
-const botoesAtalho = { peca: $('atalhoPeca'), preco: $('atalhoPreco') };
+const botoesAtalho = { peca: $('atalhoPeca'), preco: $('atalhoPreco'), abrir: $('atalhoAbrir') };
 let capturandoAtalho = '';
 const modsAtalho = { ctrl: false, alt: false, shift: false };
 function mostrarAtalhos(dados) {
   if (!dados || !dados.textos) return;
   $('atalhoPecaTexto').textContent = dados.textos.peca;
   $('atalhoPrecoTexto').textContent = dados.textos.preco;
+  $('atalhoAbrirTexto').textContent = dados.textos.abrir;
   Object.keys(botoesAtalho).forEach(chave => {
     if (capturandoAtalho !== chave) botoesAtalho[chave].textContent = dados.textos[chave];
   });
@@ -796,19 +800,20 @@ async function encerrarCaptura() {
   await window.app.retomarAtalhos();
   mostrarAtalhos(await window.app.lerAtalhos());
 }
-Object.keys(botoesAtalho).forEach(chave => {
-  botoesAtalho[chave].addEventListener('click', async () => {
+function ligarBotaoAtalho(chave, botao) {
+  botao.addEventListener('click', async () => {
     if (capturandoAtalho) await encerrarCaptura();
     capturandoAtalho = chave;
-    botoesAtalho[chave].textContent = 'Aperte a combinação';
+    botao.textContent = 'Aperte a combinação';
     $('atalhoEstado').hidden = false;
     $('atalhoEstado').textContent = 'Aperte a nova combinação. Esc cancela.';
     $('atalhoPrecoEstado').hidden = false;
     $('atalhoPrecoEstado').textContent = 'Aperte a nova combinação. Esc cancela.';
     await window.app.pausarAtalhos();
-    botoesAtalho[chave].focus();
+    botao.focus();
   });
-});
+}
+Object.keys(botoesAtalho).forEach(chave => ligarBotaoAtalho(chave, botoesAtalho[chave]));
 document.addEventListener('keydown', async e => {
   if (!capturandoAtalho) return;
   e.preventDefault();
