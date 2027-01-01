@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('app', {
-  buscarAnuncios: (conta, liga) => ipcRenderer.invoke('buscar-anuncios', conta, liga),
+  buscarAnuncios: (conta, liga, forcar) => ipcRenderer.invoke('buscar-anuncios', conta, liga, !!forcar),
   historicoVendas: (liga, forcar) => ipcRenderer.invoke('historico-vendas', liga, !!forcar),
   listarLigas: () => ipcRenderer.invoke('listar-ligas'),
   abrirBuscaNavegador: (conta, liga) => ipcRenderer.invoke('abrir-busca-navegador', conta, liga),

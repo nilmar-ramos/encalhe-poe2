@@ -724,7 +724,7 @@ function avisarParados(lista) {
     }))
   });
 }
-async function buscar() {
+async function buscar(forcar) {
   if (buscando) return;
   const conta = normalizarConta($('conta').value) || $('conta').value.trim(), liga = $('liga').value;
   if (normalizarConta(conta)) $('conta').value = normalizarConta(conta);
@@ -743,12 +743,12 @@ async function buscar() {
   carregando(true);
   const minha = sessaoBusca;
   try {
-    const [r, c] = await Promise.all([window.app.buscarAnuncios(conta, liga), window.app.cotacao(liga)]);
+    const [r, c] = await Promise.all([window.app.buscarAnuncios(conta, liga, !!forcar), window.app.cotacao(liga)]);
     if (minha !== sessaoBusca) return;
     cotacao = c && c.ok ? c : null;
     if (!r.ok) {
       if (r.esperar || /limitou as consultas/.test(r.error || '')) mostrarLimite(r.esperar);
-      else { $('status').className = 'erro'; $('status').textContent = r.error + ' Depois clique em “' + botaoBusca() + '” para tentar de novo.'; }
+      else { $('status').className = 'erro'; $('status').textContent = (r.error || 'Não consegui ler os anúncios.') + (r.reserva ? '' : ' Depois clique em “' + botaoBusca() + '” para tentar de novo.'); }
       return;
     }
     itens = r.itens; buscaFeita = true; horaBusca = Date.now();
@@ -764,20 +764,18 @@ async function buscar() {
       $('lista').innerHTML = '<div class="vazio">Nenhum anúncio encontrado.</div>'; $('resumo').innerHTML = '';
       mostrarFiltros(false);
       posicionarEntrada();
-      if (logado) carregarHistorico(false);
       return;
     }
     if (!lista.length) {
       $('status').textContent = 'Nenhum anúncio na lista de ' + conta + '.';
       $('resumo').innerHTML = '';
       desenharLista(); posicionarEntrada();
-      if (logado) carregarHistorico(false);
       return;
     }
     textoStatusLista(conta, r.total, r.truncado);
+    if (r.recente) $('status').textContent += ' Lista da leitura de há pouco.';
     desenharResumo(); desenharLista(); posicionarEntrada();
     avisarParados(paradosAgora());
-    if (logado) carregarHistorico(false);
   } catch (e) {
     $('status').className = 'erro'; $('status').textContent = 'Algo deu errado na consulta. Tente de novo.';
   } finally { buscando = false; $('buscar').disabled = $('atualizar').disabled = false; carregando(false); posicionarEntrada(); }
@@ -966,16 +964,18 @@ function atualizarEntrada() {
   $('entrar').classList.toggle('principal', !temNome && !logado);
   $('buscar').classList.toggle('principal', temNome || logado);
   $('sair').classList.toggle('oculto', !temNome && !logado);
-  $('notaLogin').textContent = temNome
-    ? 'Com o login oficial, o trade libera a busca dos seus anúncios.'
-    : 'O trade pede o login da conta oficial para ver seus anúncios.';
+  $('notaLogin').textContent = logado
+    ? 'Conta conectada. Aperte F8 no item para ver o preço. Os anúncios entram quando você pedir.'
+    : temNome
+      ? 'Com o login oficial, o trade libera a busca dos seus anúncios.'
+      : 'O trade pede o login da conta oficial para ver seus anúncios.';
   atualizarRodape();
   posicionarEntrada();
 }
-$('buscar').addEventListener('click', buscar);
+$('buscar').addEventListener('click', () => buscar());
 $('atualizar').addEventListener('click', () => {
   if (document.body.dataset.vista === 'vendidos') carregarHistorico(true);
-  else buscar();
+  else buscar(true);
 });
 function recolherBarra(sim) {
   document.body.classList.toggle('recolhida', sim);
@@ -1015,7 +1015,6 @@ $('avisoVendas').addEventListener('click', e => {
       logado = true;
       $('conta').value = sessao.conta;
       atualizarEntrada();
-      await buscar();
     }
   } catch (e) {}
   finally { carregando(false); }
@@ -1043,7 +1042,6 @@ window.app.aoDetectarConta(conta => {
   atualizarEntrada();
   $('status').className = '';
   $('status').textContent = '';
-  buscar();
 });
 $('sair').addEventListener('click', async () => {
   sessaoBusca++;

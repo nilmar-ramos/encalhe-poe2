@@ -24,6 +24,7 @@
     "productName": "Workbench",
     "files": [
       "main.js",
+      "ritmo-trade.js",
       "preload.js",
       "preload-aviso.js",
       "preload-guia.js",

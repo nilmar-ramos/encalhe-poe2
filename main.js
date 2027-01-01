@@ -8,6 +8,7 @@ const ItemCopia = require('./renderer/item-copia.js');
 const TiersAoVivo = require('./renderer/tiers-ao-vivo.js');
 const PocoPrint = require('./renderer/poco-print.js');
 const Preco = require('./renderer/preco.js');
+const { criarRitmo, familiaDoPedido } = require('./ritmo-trade.js');
 const Filtro = require('./renderer/filtro.js');
 const Comandos = require('./renderer/comandos.js');
 
@@ -136,13 +137,31 @@ function pedidoComLimiteTrade(url) {
   return /\/api\/trade2\/(?:search|fetch|history)\b/.test(String(url || ''));
 }
 
-// Consulta HTTP só leitura. No site do trade, usa a sessão oficial quando ela existe.
-// Retorna {status, json} ou lança erro.
-async function requestJson(url, options = {}) {
-  const resto = restoLimiteTrade();
-  if (resto > 0 && pedidoComLimiteTrade(url)) {
-    return { status: 429, json: null, headers: { 'retry-after': String(resto) }, limitadoLocal: true };
-  }
+const ritmoTrade = criarRitmo();
+const filaTrade = [];
+let tradeOcupado = false;
+function pedirVezTrade(prioridade) {
+  return new Promise(resolve => {
+    const item = { prioridade: prioridade === 'preco' ? 0 : 1, resolve };
+    if (item.prioridade === 0) {
+      const i = filaTrade.findIndex(x => x.prioridade !== 0);
+      if (i < 0) filaTrade.push(item);
+      else filaTrade.splice(i, 0, item);
+    } else filaTrade.push(item);
+    bombearTrade();
+  });
+}
+function bombearTrade() {
+  if (tradeOcupado || !filaTrade.length) return;
+  tradeOcupado = true;
+  filaTrade.shift().resolve();
+}
+function soltarVezTrade() {
+  tradeOcupado = false;
+  bombearTrade();
+}
+
+async function requestJsonDireto(url, options = {}) {
   const ses = /^https:\/\/(?:www\.|br\.)?pathofexile\.com\//.test(url) ? await sessaoTrade() : null;
   if (ses) {
     const origem = /^https:\/\/br\.pathofexile\.com\//.test(url) ? 'https://br.pathofexile.com/' : 'https://www.pathofexile.com/';
@@ -177,6 +196,41 @@ async function requestJson(url, options = {}) {
     if (body) req.write(body);
     req.end();
   });
+}
+
+// Consulta HTTP só leitura. No site do trade, usa a sessão oficial quando ela existe.
+// As consultas do trade entram numa fila. O preço passa na frente.
+async function requestJson(url, options = {}) {
+  const familia = familiaDoPedido(url);
+  if (!familia) return requestJsonDireto(url, options);
+  const prioridade = options.prioridade === 'preco' ? 'preco' : 'fundo';
+  await pedirVezTrade(prioridade);
+  try {
+    for (let i = 0; i < 8; i++) {
+      const passo = ritmoTrade.decidir(familia, prioridade);
+      if (passo.acao === 'reservar') {
+        return { status: 429, json: null, headers: {}, limitadoLocal: true, reservaPreco: true };
+      }
+      if (passo.acao === 'esperar' && passo.ms > 0) {
+        if (prioridade !== 'preco' && passo.ms > 12000) {
+          return { status: 429, json: null, headers: {}, limitadoLocal: true, reservaPreco: true };
+        }
+        await sleep(Math.min(passo.ms, 20000));
+        continue;
+      }
+      break;
+    }
+    const resto = restoLimiteTrade();
+    if (resto > 0 && pedidoComLimiteTrade(url)) {
+      return { status: 429, json: null, headers: { 'retry-after': String(resto) }, limitadoLocal: true };
+    }
+    ritmoTrade.marcarEnvio(familia);
+    const res = await requestJsonDireto(url, options);
+    ritmoTrade.registrar(familia, res.headers, res.status);
+    return res;
+  } finally {
+    soltarVezTrade();
+  }
 }
 
 function erroAmigavel(status) {
@@ -222,6 +276,14 @@ function consultaComplexa(res) {
   return res && res.status === 400 && /too complex|Logging in will increase/i.test(String(msg || ''));
 }
 async function falhaTrade(res) {
+  if (res && res.reservaPreco) {
+    return {
+      ok: false,
+      esperar: 0,
+      reserva: true,
+      error: 'A cota do trade agora fica para o preço. Tente de novo daqui a pouco. Pode abrir o trade no navegador.'
+    };
+  }
   if (consultaComplexa(res)) {
     const logado = !!(await sessaoTrade());
     return {
@@ -239,52 +301,35 @@ async function falhaTrade(res) {
   return { ok: false, error: erroAmigavel(res.status), esperar: 0 };
 }
 
-ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
+const cacheLoja = { chave: '', quando: 0, resultado: null };
+const CACHE_LOJA_MS = 3 * 60 * 1000;
+ipcMain.handle('buscar-anuncios', async (event, conta, liga, forcar) => {
   conta = normalizarConta(conta);
   liga = String(liga || 'Conquerors of Wraeclast').trim();
   if (!conta) return { ok: false, error: 'Entre com sua conta ou digite o nome, exemplo: Nome#1234' };
   const cfg = lerConfig(); cfg.conta = conta; cfg.liga = liga; salvarConfig(cfg);
+  const chaveLoja = conta + '|' + liga;
+  if (!forcar && cacheLoja.resultado && cacheLoja.chave === chaveLoja && Date.now() - cacheLoja.quando < CACHE_LOJA_MS) {
+    return Object.assign({}, cacheLoja.resultado, { recente: true, quando: cacheLoja.quando });
+  }
   try {
-    const consultaLoja = sort => ({ query: { status: { option: 'securable' }, filters: { trade_filters: { filters: { account: { input: conta } } } } }, sort });
+    const consultaLoja = { query: { status: { option: 'securable' }, filters: { trade_filters: { filters: { account: { input: conta } } } } }, sort: { indexed: 'asc' } };
     const busca = await requestJson(
       'https://www.pathofexile.com/api/trade2/search/' + encodeURIComponent(liga),
-      { method: 'POST', body: consultaLoja({ indexed: 'asc' }) }
+      { method: 'POST', body: consultaLoja }
     );
     if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
     const total = busca.json.total != null ? busca.json.total : (busca.json.result || []).length;
-    const vistos = new Set();
-    const grupos = [];
-    const guardar = resultado => {
-      const novos = [];
-      for (const id of resultado.result || []) {
-        if (!id || vistos.has(id) || vistos.size >= 300) continue;
-        vistos.add(id);
-        novos.push(id);
-      }
-      if (novos.length) grupos.push({ query: resultado.id, ids: novos });
-    };
-    guardar(busca.json);
-    // O trade entrega no máximo 100 ids por busca. Outras ordens completam a loja.
-    if (total > vistos.size && vistos.size < 300) {
-      for (const sort of [{ indexed: 'desc' }, { price: 'asc' }, { price: 'desc' }]) {
-        if (vistos.size >= total || vistos.size >= 300) break;
-        await sleep(1500);
-        const outra = await requestJson(
-          'https://www.pathofexile.com/api/trade2/search/' + encodeURIComponent(liga),
-          { method: 'POST', body: consultaLoja(sort) }
-        );
-        if (outra.status === 429 || consultaComplexa(outra)) return await falhaTrade(outra);
-        if (outra.status !== 200 || !outra.json) break;
-        guardar(outra.json);
-      }
+    const ids = [];
+    for (const id of busca.json.result || []) {
+      if (!id || ids.includes(id) || ids.length >= 100) continue;
+      ids.push(id);
     }
+    const grupos = ids.length ? [{ query: busca.json.id, ids }] : [];
     const itens = [];
-    let loteN = 0;
-    // Detalhes em lotes de 10, com pausa, respeitando o limite do site.
+    // Detalhes em lotes de 10. A fila do trade segura o ritmo e deixa o preço passar.
     for (const grupo of grupos) {
       for (let i = 0; i < grupo.ids.length; i += 10) {
-        if (loteN > 0) await sleep(1500);
-        loteN++;
         const lote = grupo.ids.slice(i, i + 10).join(',');
         let det = null, ultimoErro = null;
         for (let tentativa = 0; tentativa < 2 && !det; tentativa++) {
@@ -330,7 +375,11 @@ ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
       }
     }
     itens.sort((a, b) => new Date(a.anunciadoEm) - new Date(b.anunciadoEm));
-    return { ok: true, total, itens, truncado: itens.length < total };
+    const resultado = { ok: true, total, itens, truncado: itens.length < total, quando: Date.now() };
+    cacheLoja.chave = chaveLoja;
+    cacheLoja.quando = resultado.quando;
+    cacheLoja.resultado = resultado;
+    return resultado;
   } catch (e) {
     return { ok: false, error: 'Falha de conexão com o site do trade. Confira a internet e tente de novo.' };
   }
@@ -377,7 +426,7 @@ ipcMain.handle('historico-vendas', async (_event, liga, forcar) => {
     return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
   }
   try {
-    const r = await requestJson('https://www.pathofexile.com/api/trade2/history/' + encodeURIComponent(liga));
+    const r = await requestJson('https://www.pathofexile.com/api/trade2/history/' + encodeURIComponent(liga), { prioridade: 'fundo' });
     if (r.status === 401 || r.status === 403) return { ok: false, error: 'O trade pediu o login da conta oficial para mostrar o histórico. Entre de novo e tente outra vez.' };
     if (r.status === 429 || consultaComplexa(r)) {
       if (cacheVendas.liga === liga && cacheVendas.itens.length) return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
@@ -613,33 +662,29 @@ ipcMain.handle('comparar-mercado', async (event, item, liga, conta) => {
     const query = { status: { option: 'securable' }, type: item.base };
     if (unico && item.nome && item.nome !== item.base) query.name = item.nome;
     const busca = await requestJson('https://www.pathofexile.com/api/trade2/search/' + encodeURIComponent(liga),
-      { method: 'POST', body: { query, sort: { indexed: 'asc' } } });
+      { method: 'POST', body: { query, sort: { indexed: 'asc' } }, prioridade: 'fundo' });
     if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
     const todosIds = busca.json.result || [];
     if (!todosIds.length) return { ok: false, error: 'Nenhum anúncio parecido no mercado agora.' };
-    // Amostra espalhada pela lista, para a mediana não sair só dos mais baratos.
+    // Uma amostra de 10 cabe num lote só e gasta menos cota.
     const ids = [];
-    const alvo = Math.min(20, todosIds.length);
+    const alvo = Math.min(10, todosIds.length);
     for (let i = 0; i < alvo; i++) {
       const idx = alvo === 1 ? 0 : Math.round(i * (todosIds.length - 1) / (alvo - 1));
       if (!ids.includes(todosIds[idx])) ids.push(todosIds[idx]);
     }
     const detalhes = [];
-    for (let i = 0; i < ids.length; i += 10) {
-      if (i > 0) await sleep(1500);
-      else await sleep(1200);
-      const lote = ids.slice(i, i + 10).join(',');
-      let det = null;
-      for (let t = 0; t < 3 && !det; t++) {
-        try {
-          const r = await requestJson('https://www.pathofexile.com/api/trade2/fetch/' + lote + '?query=' + encodeURIComponent(busca.json.id));
-          if (r.status === 200 && r.json) det = r.json;
-          else if (r.status === 429 || consultaComplexa(r)) return await falhaTrade(r);
-        } catch (e) { await sleep(2000); }
-      }
-      if (!det) return { ok: false, error: 'Falha de conexão ao comparar. Tente de novo.' };
-      detalhes.push(...(det.result || []));
+    const lote = ids.join(',');
+    let det = null;
+    for (let t = 0; t < 2 && !det; t++) {
+      try {
+        const r = await requestJson('https://www.pathofexile.com/api/trade2/fetch/' + lote + '?query=' + encodeURIComponent(busca.json.id), { prioridade: 'fundo' });
+        if (r.status === 200 && r.json) det = r.json;
+        else if (r.status === 429 || consultaComplexa(r)) return await falhaTrade(r);
+      } catch (e) { await sleep(2000); }
     }
+    if (!det) return { ok: false, error: 'Falha de conexão ao comparar. Tente de novo.' };
+    detalhes.push(...(det.result || []));
     const cot = await obterCotacao(liga).catch(() => null);
     if (!cot) return { ok: false, error: 'Sem cotação para converter os preços agora.' };
     const precosEx = [];
@@ -1302,8 +1347,8 @@ async function dadosTrade(idioma) {
     return { stats: cacheTradeDados.stats[lang], itens: cacheTradeDados.itens[lang] };
   }
   const host = Preco.hostDoIdioma(lang);
-  const stats = await requestJson(host + '/api/trade2/data/stats?realm=poe2');
-  const itens = await requestJson(host + '/api/trade2/data/items?realm=poe2');
+  const stats = await requestJson(host + '/api/trade2/data/stats?realm=poe2', { prioridade: 'preco' });
+  const itens = await requestJson(host + '/api/trade2/data/items?realm=poe2', { prioridade: 'preco' });
   if (stats.status !== 200 || !stats.json || itens.status !== 200 || !itens.json) throw new Error('trade');
   cacheTradeDados.quando = Date.now();
   cacheTradeDados.stats[lang] = stats.json;
@@ -1402,17 +1447,27 @@ function quandoAnuncio(iso) {
   if (h < 48) return h + ' h';
   return Math.round(h / 24) + ' d';
 }
+const cachePrecoBusca = new Map();
+const CACHE_PRECO_MS = 3 * 60 * 1000;
 async function consultarAnuncios(liga, consulta, emDivine, moeda) {
+  const host = consulta.host;
+  const chave = liga + '|' + host + '|' + moeda + '|' + JSON.stringify(consulta.body || {});
+  const guardado = cachePrecoBusca.get(chave);
+  if (guardado && Date.now() - guardado.quando < CACHE_PRECO_MS) {
+    return Object.assign({}, guardado.resultado, { recente: true });
+  }
   const resto = restoLimiteTrade();
   if (resto > 0) return falhaLimiteTrade(resto);
-  const host = consulta.host;
-  const busca = await requestJson(host + '/api/trade2/search/' + encodeURIComponent(liga), { method: 'POST', body: consulta.body });
+  const busca = await requestJson(host + '/api/trade2/search/' + encodeURIComponent(liga), { method: 'POST', body: consulta.body, prioridade: 'preco' });
   if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
   const ids = (busca.json.result || []).slice(0, 10);
   const total = busca.json.total != null ? busca.json.total : ids.length;
-  if (!ids.length) return { ok: true, total: 0, anuncios: [], id: busca.json.id };
-  await sleep(1200);
-  const det = await requestJson(host + '/api/trade2/fetch/' + ids.join(',') + '?query=' + encodeURIComponent(busca.json.id));
+  if (!ids.length) {
+    const vazio = { ok: true, total: 0, anuncios: [], id: busca.json.id };
+    cachePrecoBusca.set(chave, { quando: Date.now(), resultado: vazio });
+    return vazio;
+  }
+  const det = await requestJson(host + '/api/trade2/fetch/' + ids.join(',') + '?query=' + encodeURIComponent(busca.json.id), { prioridade: 'preco' });
   if (det.status !== 200 || !det.json) return await falhaTrade(det);
   const anuncios = (det.json.result || []).filter(x => x && x.item && x.listing).map(x => {
     const preco = x.listing.price || {};
@@ -1442,7 +1497,9 @@ async function consultarAnuncios(liga, consulta, emDivine, moeda) {
     };
   });
   if (anuncios.some(a => a.exalted != null)) anuncios.sort((a, b) => (a.exalted == null ? 1e15 : a.exalted) - (b.exalted == null ? 1e15 : b.exalted));
-  return { ok: true, total, anuncios, id: busca.json.id };
+  const resultado = { ok: true, total, anuncios, id: busca.json.id };
+  cachePrecoBusca.set(chave, { quando: Date.now(), resultado });
+  return resultado;
 }
 async function planoDoItem(item, texto) {
   const dados = await dadosTrade(item.idioma);
@@ -1531,21 +1588,9 @@ async function resultadoTrade(plano, escolha, liga, aoAndamento) {
   const emDivine = cot && cot.emDivine;
   const moeda = moedaPrecoSalva();
   const escolhaInicial = Preco.escolhaCopiada(escolha);
-  let escolhaUsada = escolhaInicial;
-  let { busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine, moeda);
-  let afrouxou = false;
-  if (busca.ok && !busca.total) {
-    const passos = Preco.buscasAfrouxadas(escolhaInicial);
-    for (const proxima of passos) {
-      if (restoLimiteTrade() > 0) break;
-      if (aoAndamento) aoAndamento('Nenhum anúncio. Buscando com filtros mais largos.');
-      await sleep(2500);
-      escolhaUsada = proxima;
-      afrouxou = true;
-      ({ busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine, moeda));
-      if (!busca.ok || busca.total) break;
-    }
-  }
+  const escolhaUsada = escolhaInicial;
+  const { busca, consulta } = await buscarAnuncios(plano, escolhaUsada, liga, emDivine, moeda);
+  const afrouxou = false;
   const baseDados = {
     titulo: tituloDaPeca(plano),
     texto: textoDaPeca(plano),
@@ -1583,7 +1628,7 @@ async function resultadoTrade(plano, escolha, liga, aoAndamento) {
       ? (avisoAfrouxado
         ? avisoAfrouxado + (busca.total < 4 ? ' Poucos anúncios. Confira no site do trade.' : '')
         : (busca.total < 4 ? 'Poucos anúncios. Confira no site do trade.' : 'A busca pede pelo menos o valor de cada atributo da peça.'))
-      : (afrouxou ? 'Nenhum anúncio, mesmo depois de afrouxar a busca.' : 'Nenhum anúncio com esses filtros.'),
+      : 'Nenhum anúncio com esses filtros. Afrouxe a busca e clique em Buscar de novo.',
     anuncios: busca.anuncios
   });
 }
