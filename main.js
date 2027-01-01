@@ -237,62 +237,92 @@ ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
   if (!conta) return { ok: false, error: 'Entre com sua conta ou digite o nome, exemplo: Nome#1234' };
   const cfg = lerConfig(); cfg.conta = conta; cfg.liga = liga; salvarConfig(cfg);
   try {
+    const consultaLoja = sort => ({ query: { status: { option: 'securable' }, filters: { trade_filters: { filters: { account: { input: conta } } } } }, sort });
     const busca = await requestJson(
       'https://www.pathofexile.com/api/trade2/search/' + encodeURIComponent(liga),
-      { method: 'POST', body: { query: { status: { option: 'securable' }, filters: { trade_filters: { filters: { account: { input: conta } } } } }, sort: { indexed: 'asc' } } }
+      { method: 'POST', body: consultaLoja({ indexed: 'asc' }) }
     );
     if (busca.status !== 200 || !busca.json) return await falhaTrade(busca);
-    const ids = busca.json.result || [];
-    const total = busca.json.total != null ? busca.json.total : ids.length;
-    const itens = [];
-    // Detalhes em lotes de 10, com pausa, respeitando o limite do site.
-    for (let i = 0; i < Math.min(ids.length, 100); i += 10) {
-      if (i > 0) await sleep(1500);
-      const lote = ids.slice(i, i + 10).join(',');
-      let det = null, ultimoErro = null;
-      for (let tentativa = 0; tentativa < 2 && !det; tentativa++) {
-        try {
-          const r = await requestJson('https://www.pathofexile.com/api/trade2/fetch/' + lote + '?query=' + encodeURIComponent(busca.json.id));
-          if (r.status === 200 && r.json) det = r.json;
-          else if (r.status === 429 || consultaComplexa(r)) return await falhaTrade(r);
-          else ultimoErro = erroAmigavel(r.status);
-        } catch (e) { ultimoErro = 'Falha de conexão com o site do trade. Confira a internet e tente de novo.'; await sleep(1500); }
+    const total = busca.json.total != null ? busca.json.total : (busca.json.result || []).length;
+    const vistos = new Set();
+    const grupos = [];
+    const guardar = resultado => {
+      const novos = [];
+      for (const id of resultado.result || []) {
+        if (!id || vistos.has(id) || vistos.size >= 300) continue;
+        vistos.add(id);
+        novos.push(id);
       }
-      if (!det) return { ok: false, error: ultimoErro || 'Não consegui ler os detalhes dos anúncios. Tente de novo.' };
-      for (const x of det.result || []) {
-        if (!x || !x.item || !x.listing) continue;
-        itens.push({
-          id: x.id,
-          nome: x.item.name || x.item.typeLine || '(sem nome)',
-          tipo: x.item.typeLine || '',
-          base: x.item.baseType || x.item.typeLine || '',
-          raridade: x.item.rarity || '',
-          frameType: x.item.frameType,
-          ilvl: x.item.ilvl || null,
-          corrompido: !!x.item.corrupted,
-          icone: x.item.icon || '',
-          propriedades: linhasPropriedade(x.item.properties),
-          requisitos: linhasPropriedade(x.item.requirements),
-          implicitos: linhasMod(x.item.implicitMods),
-          explicitos: linhasMod(x.item.explicitMods),
-          runas: linhasMod(x.item.runeMods),
-          encantos: linhasMod(x.item.enchantMods),
-          classe: x.item.itemClass || '',
-          descricao: x.item.descrText || '',
-          sabor: Array.isArray(x.item.flavourText) ? x.item.flavourText.join(' ') : (x.item.flavourText || ''),
-          preco: x.listing.price ? x.listing.price.amount : null,
-          moeda: x.listing.price ? x.listing.price.currency : '',
-          anunciadoEm: x.listing.indexed || null,
-          aba: x.listing.stash ? x.listing.stash.name : '',
-          abaX: x.listing.stash ? x.listing.stash.x : null,
-          abaY: x.listing.stash ? x.listing.stash.y : null,
-          largura: x.item.w || 1,
-          altura: x.item.h || 1
-        });
+      if (novos.length) grupos.push({ query: resultado.id, ids: novos });
+    };
+    guardar(busca.json);
+    // O trade entrega no máximo 100 ids por busca. Outras ordens completam a loja.
+    if (total > vistos.size && vistos.size < 300) {
+      for (const sort of [{ indexed: 'desc' }, { price: 'asc' }, { price: 'desc' }]) {
+        if (vistos.size >= total || vistos.size >= 300) break;
+        await sleep(1500);
+        const outra = await requestJson(
+          'https://www.pathofexile.com/api/trade2/search/' + encodeURIComponent(liga),
+          { method: 'POST', body: consultaLoja(sort) }
+        );
+        if (outra.status === 429 || consultaComplexa(outra)) return await falhaTrade(outra);
+        if (outra.status !== 200 || !outra.json) break;
+        guardar(outra.json);
+      }
+    }
+    const itens = [];
+    let loteN = 0;
+    // Detalhes em lotes de 10, com pausa, respeitando o limite do site.
+    for (const grupo of grupos) {
+      for (let i = 0; i < grupo.ids.length; i += 10) {
+        if (loteN > 0) await sleep(1500);
+        loteN++;
+        const lote = grupo.ids.slice(i, i + 10).join(',');
+        let det = null, ultimoErro = null;
+        for (let tentativa = 0; tentativa < 2 && !det; tentativa++) {
+          try {
+            const r = await requestJson('https://www.pathofexile.com/api/trade2/fetch/' + lote + '?query=' + encodeURIComponent(grupo.query));
+            if (r.status === 200 && r.json) det = r.json;
+            else if (r.status === 429 || consultaComplexa(r)) return await falhaTrade(r);
+            else ultimoErro = erroAmigavel(r.status);
+          } catch (e) { ultimoErro = 'Falha de conexão com o site do trade. Confira a internet e tente de novo.'; await sleep(1500); }
+        }
+        if (!det) return { ok: false, error: ultimoErro || 'Não consegui ler os detalhes dos anúncios. Tente de novo.' };
+        for (const x of det.result || []) {
+          if (!x || !x.item || !x.listing) continue;
+          itens.push({
+            id: x.id,
+            nome: x.item.name || x.item.typeLine || '(sem nome)',
+            tipo: x.item.typeLine || '',
+            base: x.item.baseType || x.item.typeLine || '',
+            raridade: x.item.rarity || '',
+            frameType: x.item.frameType,
+            ilvl: x.item.ilvl || null,
+            corrompido: !!x.item.corrupted,
+            icone: x.item.icon || '',
+            propriedades: linhasPropriedade(x.item.properties),
+            requisitos: linhasPropriedade(x.item.requirements),
+            implicitos: linhasMod(x.item.implicitMods),
+            explicitos: linhasMod(x.item.explicitMods),
+            runas: linhasMod(x.item.runeMods),
+            encantos: linhasMod(x.item.enchantMods),
+            classe: x.item.itemClass || '',
+            descricao: x.item.descrText || '',
+            sabor: Array.isArray(x.item.flavourText) ? x.item.flavourText.join(' ') : (x.item.flavourText || ''),
+            preco: x.listing.price ? x.listing.price.amount : null,
+            moeda: x.listing.price ? x.listing.price.currency : '',
+            anunciadoEm: x.listing.indexed || null,
+            aba: x.listing.stash ? x.listing.stash.name : '',
+            abaX: x.listing.stash ? x.listing.stash.x : null,
+            abaY: x.listing.stash ? x.listing.stash.y : null,
+            largura: x.item.w || 1,
+            altura: x.item.h || 1
+          });
+        }
       }
     }
     itens.sort((a, b) => new Date(a.anunciadoEm) - new Date(b.anunciadoEm));
-    return { ok: true, total, itens, truncado: ids.length > 100 };
+    return { ok: true, total, itens, truncado: itens.length < total };
   } catch (e) {
     return { ok: false, error: 'Falha de conexão com o site do trade. Confira a internet e tente de novo.' };
   }
@@ -494,6 +524,15 @@ ipcMain.handle('salvar-config', async (event, cfg) => {
   }
   if (cfg && cfg.baixados && typeof cfg.baixados === 'object') atual.baixados = cfg.baixados;
   if (cfg && cfg.historico && typeof cfg.historico === 'object') atual.historico = cfg.historico;
+  if (cfg && cfg.vendasVistas && typeof cfg.vendasVistas === 'object') {
+    const limpo = {};
+    for (const chave of Object.keys(cfg.vendasVistas).slice(0, 20)) {
+      const reg = cfg.vendasVistas[chave];
+      if (!reg || !Array.isArray(reg.chaves)) continue;
+      limpo[chave] = { quando: Number(reg.quando) || 0, chaves: reg.chaves.filter(x => typeof x === 'string' && x).slice(0, 200) };
+    }
+    atual.vendasVistas = limpo;
+  }
   if (cfg && Array.isArray(cfg.retirados)) {
     const limite = Date.now() - 7 * 86400000;
     atual.retirados = cfg.retirados.slice(0, 500).map(x => {

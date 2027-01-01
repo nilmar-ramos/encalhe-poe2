@@ -89,6 +89,12 @@ A lista vai do mais parado para o mais novo:
 O app não sugere um preço novo. Quem decide o valor é você.
 
 O que mais ele faz:
+- Se a loja tiver mais de 100 anúncios, a busca pede o restante
+  em outras ordens. Se ainda faltar algum, a lista diz quantos
+  apareceram do total.
+- Num anúncio parado, se um item da mesma base vendeu nesta
+  semana, a lista mostra o preço e quando vendeu. Em item único,
+  a comparação é pelo nome. O app não sugere um preço novo.
 - Resumo: quantos anúncios, a soma de cada moeda anunciada
   (Divine, Exalted, Chaos e as outras que estiverem na lista)
   e quantos baixar/tirar. A cotação do poe.ninja serve para
@@ -121,6 +127,10 @@ O que mais ele faz:
   confirmar que o anúncio saiu, ele deixa de ocupar esse registro.
 - "Histórico": lê no site do trade as vendas da aba da comerciante
   e mostra só os últimos 7 dias, com imagem, preço e quando vendeu.
+  Dá para buscar pelo nome ou pela base. O resumo soma a semana
+  em Exalted com a cotação, e deixa as somas de cada moeda.
+  Se alguma moeda não tiver cotação, o total fica incompleto.
+  Depois da primeira leitura, se aparecer venda nova, o app avisa.
   Pede o login da conta oficial. O site limita essa leitura, então
   o app espera 15 minutos antes de pedir de novo.
 

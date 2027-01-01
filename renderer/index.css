@@ -108,6 +108,8 @@ main { grid-column:2; grid-row:2; display:flex; flex-direction:column; min-width
 #retirados:empty { display:none; }
 #status.erro { color:#ffc2ba; }
 #retirados { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 2px 10px; }
+#avisoVendas[hidden], #avisoVendas:empty { display:none; }
+#avisoVendas { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 2px 10px; }
 #painelEntrada { flex:1; min-height:0; padding-top:5vh; overflow:auto; }
 #painelEntrada .conta-box { max-width:430px; margin:0 auto; padding:20px; gap:12px; background:linear-gradient(var(--painel-2), var(--painel) 120px); }
 .vista { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; background:var(--painel); border:1px solid var(--borda); border-radius:14px; }
