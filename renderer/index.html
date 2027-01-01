@@ -35,6 +35,7 @@
 <main>
     <div class="linha-status">
       <p id="status"></p>
+      <button type="button" class="mini" id="abrirTradeLimite" hidden>Abrir o trade</button>
       <button type="button" class="mini" id="atualizar" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400"/><path d="M19.500 3.500v4.200h-4.200"/></svg>Atualizar</button>
     </div>
     <div id="retirados"></div>
@@ -170,13 +171,18 @@ function textoEspera(segundos) {
   return m + (m === 1 ? ' minuto' : ' minutos') + ' e ' + r + (r === 1 ? ' segundo' : ' segundos');
 }
 const botaoBusca = () => buscaFeita ? 'Atualizar' : 'Ver meus anúncios';
-function pararEspera() { clearInterval(esperaTimer); esperaTimer = 0; }
+function pararEspera() {
+  clearInterval(esperaTimer);
+  esperaTimer = 0;
+  if ($('abrirTradeLimite')) $('abrirTradeLimite').hidden = true;
+}
 function mostrarLimite(segundos) {
   pararEspera();
   $('status').className = 'erro';
+  $('abrirTradeLimite').hidden = false;
   const total = Math.max(0, Math.ceil(Number(segundos) || 0));
   if (!total) {
-    $('status').textContent = 'O trade limitou as consultas. Espere um pouco e clique em “' + botaoBusca() + '”.';
+    $('status').textContent = 'O trade limitou as consultas do app. Espere um pouco e clique em “' + botaoBusca() + '”. Pode abrir o trade no navegador.';
     return;
   }
   const fim = Date.now() + total * 1000;
@@ -187,7 +193,7 @@ function mostrarLimite(segundos) {
       $('status').textContent = 'O tempo informado pelo trade acabou. Clique em “' + botaoBusca() + '”.';
       return;
     }
-    $('status').textContent = 'O trade limitou as consultas. Faltam ' + textoEspera(resto) + '.';
+    $('status').textContent = 'O trade limitou as consultas do app. Faltam ' + textoEspera(resto) + '. Pode abrir o trade no navegador.';
   };
   tick();
   esperaTimer = setInterval(tick, 1000);
@@ -876,7 +882,7 @@ async function executarAcao(btn) {
     carregando(true);
     try {
       const comp = await window.app.compararMercado(item, $('liga').value, $('conta').value.trim());
-      if (comp && !comp.ok && comp.esperar) comp.error = 'O trade limitou as consultas. Espere ' + textoEspera(comp.esperar) + '.';
+      if (comp && !comp.ok && comp.esperar) comp.error = 'O trade limitou as consultas do app. Espere ' + textoEspera(comp.esperar) + '. Pode abrir o trade no navegador.';
       comparacoes[item.id] = comp;
       desenharResumo(); desenharLista();
     } finally { carregando(false); }
@@ -983,6 +989,7 @@ $('conta').addEventListener('input', atualizarEntrada);
 $('conta').addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
 atualizarEntrada();
 $('navegador').addEventListener('click', () => window.app.abrirBuscaNavegador(normalizarConta($('conta').value) || $('conta').value.trim(), $('liga').value));
+$('abrirTradeLimite').addEventListener('click', () => window.app.abrirBuscaNavegador(normalizarConta($('conta').value) || $('conta').value.trim(), $('liga').value));
 ['filtroNome','filtroTempo','filtroAba','ordenar'].forEach(id => $(id).addEventListener('input', desenharLista));
 $('filtroVenda').addEventListener('input', () => desenharVendidos(vendas.length ? 'lista' : 'vazio'));
 $('avisoVendas').addEventListener('click', e => {

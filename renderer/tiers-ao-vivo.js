@@ -6,7 +6,8 @@
   }
 
   const PECAS = [
-    { id: 'joia', label: 'Joia Coração da Fonte', slug: 'Heart_of_the_Well' },
+    { id: 'joia', label: 'Joia', slug: 'Jewels' },
+    { id: 'fonte', label: 'Joia Coração da Fonte', slug: 'Heart_of_the_Well' },
     { id: 'anel', label: 'Anel', slug: 'Rings' },
     { id: 'amuleto', label: 'Amuleto', slug: 'Amulets' },
     { id: 'cinto', label: 'Cinto', slug: 'Belts' },
@@ -55,7 +56,7 @@
   function pecaDoItem(item) {
     if (!item) return '';
     const nome = normalizar(item.nome || '') + ' ' + normalizar(item.base || '');
-    if (/coracao da fonte|heart of the well/.test(nome)) return 'joia';
+    if (/coracao da fonte|heart of the well/.test(nome)) return 'fonte';
     return CLASSE_PARA_PECA[normalizar(item.classe)] || '';
   }
 
@@ -265,11 +266,6 @@
         nome: f.desc
       };
     }
-    const cabe = faixaQueCabe(texto, hit.lista);
-    if (cabe) {
-      const i = faixas.findIndex(f => f.desc === cabe.desc || (f.min === cabe.min && f.max === cabe.max));
-      if (i >= 0) return resultado(i, faixas[i]);
-    }
     if (dica && dica.faixaMin != null && dica.faixaMax != null) {
       const alvoBaixo = Math.min(dica.faixaMin, dica.faixaMax);
       const alvoAlto = Math.max(dica.faixaMin, dica.faixaMax);
@@ -281,6 +277,11 @@
     }
     if (valor == null) {
       return { nome: faixas[0].desc, semFaixa: true, total: faixas.length };
+    }
+    const cabe = faixaQueCabe(texto, hit.lista);
+    if (cabe) {
+      const i = faixas.findIndex(f => f.desc === cabe.desc || (f.min === cabe.min && f.max === cabe.max));
+      if (i >= 0) return resultado(i, faixas[i]);
     }
     for (let i = 0; i < faixas.length; i++) {
       const f = faixas[i];
@@ -563,11 +564,91 @@
     return { prefixos: grupo.prefixos, sufixos: grupo.sufixos, grupos: grupo.prefixos.length || grupo.sufixos.length ? [grupo] : [] };
   }
 
+  function nomeDoAfixoJoia(html) {
+    const bruto = textoDaHtml(html);
+    const forma = bruto.match(/\{([^{}]+)\}/);
+    return forma ? forma[1] : bruto;
+  }
+
+  function ladoDaJoia(texto) {
+    const n = normalizar(texto);
+    if (n === 'prefix' || n === 'prefixo' || n.indexOf('prefix') >= 0) return '1';
+    if (n === 'suffix' || n === 'sufixo' || n.indexOf('suffix') >= 0 || n.indexOf('sufixo') >= 0) return '2';
+    return '';
+  }
+
+  function poolDasTabelasDeJoia(html, nivelItem) {
+    const bloco = String(html || '');
+    const grupos = [];
+    const reCard = /<h5 class="card-header">([\s\S]*?)<\/h5>([\s\S]*?)(?=<h5 class="card-header">|$)/gi;
+    let card;
+    while ((card = reCard.exec(bloco))) {
+      const titulo = textoDaHtml(card[1]);
+      const corpo = card[2] || '';
+      if (!/<table\b/i.test(corpo)) continue;
+      const cabeca = textoDaHtml((corpo.match(/<thead\b[\s\S]*?<\/thead>/i) || [''])[0]);
+      const tabelaJoia = /pre\s*\/\s*suf/i.test(cabeca) || (/nome/i.test(cabeca) && /desc/i.test(cabeca));
+      if (!tabelaJoia) continue;
+      const desecrated = /desecrated|profan/i.test(titulo);
+      const corrupted = /corrupt|corromp/i.test(titulo);
+      const heart = /cora[cç][aã]o da fonte|heart of the well/i.test(titulo);
+      if (!desecrated && !corrupted && !heart && !/jewel mods|joias mods|modificadores/i.test(titulo)) continue;
+      const entradas = [];
+      const reRow = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+      let row;
+      let primeira = true;
+      while ((row = reRow.exec(corpo))) {
+        if (primeira) { primeira = false; continue; }
+        const cells = [];
+        const reCell = /<td\b[^>]*>([\s\S]*?)<\/td>/gi;
+        let cell;
+        while ((cell = reCell.exec(row[1]))) cells.push(cell[1]);
+        if (cells.length < 2) continue;
+        const ladoTexto = cells.length >= 4 ? textoDaHtml(cells[2]) : textoDaHtml(cells[cells.length >= 3 ? 1 : 0]);
+        const descHtml = cells[cells.length - 1].replace(/<span\b[^>]*class="[^"]*\bbadge\b[^"]*"[\s\S]*?<\/span>/gi, ' ');
+        const desc = textoDaHtml(descHtml);
+        const nivel = cells.length >= 4 ? Number(textoDaHtml(cells[1])) || 1 : 1;
+        if (!desc || desc.length < 4) continue;
+        if (nivelItem && nivel > nivelItem) continue;
+        const tipo = corrupted ? '' : ladoDaJoia(ladoTexto || textoDaHtml(cells[0]));
+        if (!corrupted && !tipo) continue;
+        entradas.push({
+          familia: modelo(desc) + '|' + (tipo || 'corrompido'),
+          texto: desc,
+          afixo: cells.length >= 4 ? nomeDoAfixoJoia(cells[0]) : '',
+          nivel,
+          min: faixaDaDesc(desc).min,
+          max: faixaDaDesc(desc).max,
+          tipo: tipo || 'corrompido',
+          disponivel: true
+        });
+      }
+      if (!entradas.length) continue;
+      if (corrupted) {
+        const grupo = grupoDaLista('corrupted', 'Corrompidos', 'Estes podem vir quando a peça é corrompida.', entradas);
+        if (grupo) grupos.push(grupo);
+      } else if (desecrated) {
+        const grupo = grupoDaLista('desecrated', 'Profanados', 'Estes só entram pela profanação. No Poço das Almas, as 3 opções também podem ser prefixos ou sufixos normais do mesmo lado.', entradas);
+        if (grupo) grupos.push(grupo);
+      } else {
+        const grupo = grupoDaLista('normal', 'Prefixos e sufixos', 'Prefixo entra na frente do nome. Sufixo entra no fim. Clique numa linha para ver todas as faixas deste nível.', entradas);
+        if (grupo) grupos.push(grupo);
+      }
+    }
+    if (!grupos.length) return null;
+    const ordem = { normal: 0, desecrated: 1, corrupted: 2 };
+    grupos.sort((a, b) => (ordem[a.id] == null ? 9 : ordem[a.id]) - (ordem[b.id] == null ? 9 : ordem[b.id]));
+    const base = grupos.find(g => g.id === 'normal') || grupos[0];
+    return { prefixos: base.prefixos || [], sufixos: base.sufixos || [], grupos };
+  }
+
   function poolDaPagina(html, nivelItem) {
     const view = extrairModsView(html);
     if (view && ((Array.isArray(view.normal) && view.normal.length) || Object.keys(view).some(k => Array.isArray(view[k]) && view[k].length))) {
       return poolDoModsView(view, nivelItem);
     }
+    const joia = poolDasTabelasDeJoia(html, nivelItem);
+    if (joia && poolTemConteudo(joia)) return joia;
     return poolDaTabela(html);
   }
 
@@ -668,15 +749,25 @@
   function opcoesDoPoco(texto, pool) {
     const linhas = String(texto || '').split(/\r?\n/).map(l => {
       const limpa = l.replace(/\s+/g, ' ').trim()
-        .replace(/(aumentad[oa]s?\s+em\s+)(\d{1,3})96\b/ig, '$1$2%');
+        .replace(/(aumentad[oa]s?\s+em\s+)(\d{1,3})96\b/ig, '$1$2%')
+        .replace(/\b(\d{1,3})\s*0\s*[\/⁄]\s*0\b/g, '$1%');
       const critico = /[A-ZÁÉÍÓÚ]{3,}/.test(limpa) ? 'CRÍTICO' : 'crítico';
       return limpa.replace(/cr[iíì]t[iíìl]c[oó]/gi, critico);
     }).filter(Boolean)
       .filter(l => !/^(?:o\s+)?(?:confirmar|confirm|po[cç]o das almas|well of souls|manter sem revelar|keep unrevealed)$/i.test(l));
     const juntas = [];
     linhas.forEach(linha => {
+      if (/^[+\-]?\d+(?:[.,]\d+)?\s*%?$/.test(linha)) {
+        for (let i = juntas.length - 1; i >= 0; i--) {
+          if (!/\d/.test(juntas[i]) && /[A-Za-zÀ-ÿ]{3,}/.test(juntas[i])) {
+            juntas[i] = juntas[i] + ' ' + linha;
+            return;
+          }
+        }
+      }
       const anterior = juntas[juntas.length - 1];
-      if (anterior && !/\d/.test(anterior) && /[A-Za-zÀ-ÿ]{3,}/.test(anterior) && /^[+\-]?\d+(?:[.,]\d+)?\s*%?$/.test(linha)) {
+      const valorQuebrado = /^[+\-]?\d+(?:[.,]\d+)?\s*%?$/.test(linha) || /^(?:aumentad[oa]s?|reduzid[oa]s?)\s+em\s+[+\-]?\d+(?:[.,]\d+)?\s*%?$/i.test(linha);
+      if (anterior && !/\d/.test(anterior) && /[A-Za-zÀ-ÿ]{3,}/.test(anterior) && valorQuebrado) {
         juntas[juntas.length - 1] = anterior + ' ' + linha;
         return;
       }
@@ -685,12 +776,20 @@
     const saida = [];
     juntas.forEach(linha => {
       const anterior = saida[saida.length - 1];
-      const candidato = anterior && /^\+/.test(linha) && /aumentad/i.test(anterior) && anterior.indexOf(' / ') < 0;
-      if (candidato) {
+      if (anterior && anterior.indexOf(' / ') < 0 && /\d/.test(linha) && /[A-Za-zÀ-ÿ]{3,}/.test(anterior)) {
         const junto = anterior + ' / ' + linha;
-        const anteriorCompleto = pool && avaliarOpcaoDoPoco(anterior, pool).achou;
-        const juntoBate = pool && avaliarOpcaoDoPoco(junto, pool).achou;
-        if (!anteriorCompleto && (juntoBate || !pool)) {
+        const juntoHit = pool ? avaliarOpcaoDoPoco(junto, pool) : null;
+        const juntoHibrido = !!(juntoHit && juntoHit.achou && clausulas(juntoHit.faixa || junto) === 2);
+        if (juntoHibrido) {
+          const primeiro = avaliarOpcaoDoPoco(anterior, pool);
+          const segundo = avaliarOpcaoDoPoco(linha, pool);
+          const primeiroFraco = !primeiro.achou || !!(primeiro.tier && primeiro.tier.semFaixa);
+          const segundoFraco = !segundo.achou || !!(segundo.tier && segundo.tier.semFaixa);
+          if (primeiroFraco || segundoFraco) {
+            saida[saida.length - 1] = junto;
+            return;
+          }
+        } else if (!pool && /^\+/.test(linha) && /aumentad/i.test(anterior)) {
           saida[saida.length - 1] = junto;
           return;
         }
@@ -700,12 +799,21 @@
     return saida;
   }
 
+  function clausulasDaFamilia(fam) {
+    const desc = (fam && fam.faixas && fam.faixas[0] && fam.faixas[0].desc) || (fam && fam.nome) || '';
+    return clausulas(desc);
+  }
+
+  function familiaCabeNoPoco(fam, texto) {
+    return familiaBate(fam, texto) && clausulas(texto) === clausulasDaFamilia(fam);
+  }
+
   function melhorNoGrupo(texto, grupo) {
     if (!grupo) return null;
     let melhor = null;
     [['prefixo', grupo.prefixos], ['sufixo', grupo.sufixos]].forEach(par => {
       (par[1] || []).forEach(fam => {
-        if (!familiaBate(fam, texto)) return;
+        if (!familiaCabeNoPoco(fam, texto)) return;
         const faixa = faixaDaConsulta(fam, texto);
         const nota = faixa ? 2 : 1;
         if (!melhor || nota > melhor.nota) melhor = { nota, lado: par[0], fam, faixa };
@@ -713,7 +821,7 @@
     });
     if (!melhor && grupo.modo === 'lista') {
       (grupo.familias || []).forEach(fam => {
-        if (!familiaBate(fam, texto)) return;
+        if (!familiaCabeNoPoco(fam, texto)) return;
         const faixa = faixaDaConsulta(fam, texto);
         const nota = faixa ? 2 : 1;
         if (!melhor || nota > melhor.nota) melhor = { nota, lado: '', fam, faixa };
@@ -791,6 +899,7 @@
       const vocab = vocabularioDaFamilia(item.fam);
       const corrigidas = palavras.map(p => palavraCorrigida(p, vocab));
       if (corrigidas.some(p => !p)) return null;
+      if (clausulas(limpo) !== clausulasDaFamilia(item.fam)) return null;
       const faixa = (item.fam.faixas || []).find(f => numerosCabem(limpo, f && f.desc)) || null;
       if (nums.length && !faixa) return null;
       const dist = corrigidas.reduce((soma, p, i) => soma + (p === palavras[i] ? 0 : 1), 0);

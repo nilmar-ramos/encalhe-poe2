@@ -124,9 +124,25 @@ function cabecalhosObjeto(headers) {
   return o;
 }
 
+let limiteTradeAte = 0;
+function restoLimiteTrade() {
+  return Math.max(0, Math.ceil((limiteTradeAte - Date.now()) / 1000));
+}
+function marcarLimiteTrade(segundos) {
+  const espera = Math.max(Number(segundos) || 0, 60);
+  limiteTradeAte = Date.now() + espera * 1000;
+}
+function pedidoComLimiteTrade(url) {
+  return /\/api\/trade2\/(?:search|fetch|history)\b/.test(String(url || ''));
+}
+
 // Consulta HTTP só leitura. No site do trade, usa a sessão oficial quando ela existe.
 // Retorna {status, json} ou lança erro.
 async function requestJson(url, options = {}) {
+  const resto = restoLimiteTrade();
+  if (resto > 0 && pedidoComLimiteTrade(url)) {
+    return { status: 429, json: null, headers: { 'retry-after': String(resto) }, limitadoLocal: true };
+  }
   const ses = /^https:\/\/(?:www\.|br\.)?pathofexile\.com\//.test(url) ? await sessaoTrade() : null;
   if (ses) {
     const origem = /^https:\/\/br\.pathofexile\.com\//.test(url) ? 'https://br.pathofexile.com/' : 'https://www.pathofexile.com/';
@@ -171,22 +187,15 @@ function erroAmigavel(status) {
 
 function mensagemLimiteTrade(segundos) {
   const n = Math.max(0, Math.ceil(Number(segundos) || 0));
-  if (!n) return 'O trade limitou as consultas. Espere um pouco e busque de novo.';
-  if (n < 60) return 'O trade limitou as consultas. Espere ' + n + (n === 1 ? ' segundo' : ' segundos') + ' e busque de novo.';
+  const abrir = ' Pode abrir o trade no navegador.';
+  if (!n) return 'O trade limitou as consultas do app. Espere um pouco e busque de novo.' + abrir;
+  if (n < 60) return 'O trade limitou as consultas do app. Espere ' + n + (n === 1 ? ' segundo' : ' segundos') + ' e busque de novo.' + abrir;
   const min = Math.floor(n / 60);
   const resto = n % 60;
   const tempo = min + (min === 1 ? ' minuto' : ' minutos') + (resto ? ' e ' + resto + (resto === 1 ? ' segundo' : ' segundos') : '');
-  return 'O trade limitou as consultas. Espere ' + tempo + ' e busque de novo.';
+  return 'O trade limitou as consultas do app. Espere ' + tempo + ' e busque de novo.' + abrir;
 }
 
-let limiteTradeAte = 0;
-function restoLimiteTrade() {
-  return Math.max(0, Math.ceil((limiteTradeAte - Date.now()) / 1000));
-}
-function marcarLimiteTrade(segundos) {
-  const espera = Math.max(Number(segundos) || 0, 60);
-  limiteTradeAte = Date.now() + espera * 1000;
-}
 function falhaLimiteTrade(segundos) {
   const resto = Math.max(0, Math.ceil(Number(segundos) || 0));
   return { ok: false, error: mensagemLimiteTrade(resto), esperar: resto };
@@ -224,8 +233,7 @@ async function falhaTrade(res) {
     };
   }
   if (res.status === 429) {
-    const esperar = segundosRetry(res.headers);
-    marcarLimiteTrade(esperar);
+    if (!res.limitadoLocal) marcarLimiteTrade(segundosRetry(res.headers));
     return falhaLimiteTrade(restoLimiteTrade());
   }
   return { ok: false, error: erroAmigavel(res.status), esperar: 0 };
@@ -371,7 +379,10 @@ ipcMain.handle('historico-vendas', async (_event, liga, forcar) => {
   try {
     const r = await requestJson('https://www.pathofexile.com/api/trade2/history/' + encodeURIComponent(liga));
     if (r.status === 401 || r.status === 403) return { ok: false, error: 'O trade pediu o login da conta oficial para mostrar o histórico. Entre de novo e tente outra vez.' };
-    if (r.status === 429 || consultaComplexa(r)) return await falhaTrade(r);
+    if (r.status === 429 || consultaComplexa(r)) {
+      if (cacheVendas.liga === liga && cacheVendas.itens.length) return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
+      return await falhaTrade(r);
+    }
     if (r.status !== 200 || !r.json || !Array.isArray(r.json.result)) {
       return { ok: false, error: r.status === 200 ? 'O histórico de vendas veio vazio ou ilegível. Tente de novo daqui a pouco.' : erroAmigavel(r.status) };
     }
@@ -1062,16 +1073,30 @@ async function lerRecorteDoArquivo(arquivo, recorte) {
     '-X', String(Math.round(recorte.x)), '-Y', String(Math.round(recorte.y)),
     '-W', String(Math.round(recorte.w)), '-H', String(Math.round(recorte.h))
   ] : [];
-  const fino = await ocrDoArquivo(arquivo, area.concat(['-Escala', '2']));
-  let textoFino = PocoPrint.textoDasOpcoes(fino.linhas);
-  if (!textoFino || PocoPrint.leituraIncompleta(textoFino)) {
-    const limiar = await ocrDoArquivo(arquivo, area.concat(['-Escala', '2', '-Limiar']));
-    const textoLimiar = PocoPrint.textoDasOpcoes(limiar.linhas);
-    if (PocoPrint.notaDaLeitura(textoLimiar) > PocoPrint.notaDaLeitura(textoFino)) textoFino = textoLimiar;
+  async function textoDaPassagem(extra) {
+    const lido = await ocrDoArquivo(arquivo, area.concat(extra));
+    return PocoPrint.textoDasOpcoes(lido.linhas);
   }
-  if (textoFino) return textoFino;
-  const cru = await ocrDoArquivo(arquivo, area);
-  return PocoPrint.textoDasOpcoes(cru.linhas);
+  function melhorLeitura(atual, nova) {
+    if (!nova) return atual || '';
+    if (!atual) return nova;
+    const preenchida = PocoPrint.completarValores(atual, nova);
+    if (!PocoPrint.leituraIncompleta(preenchida)) return preenchida;
+    if (!PocoPrint.leituraIncompleta(nova) && PocoPrint.leituraIncompleta(atual)) return nova;
+    return PocoPrint.notaDaLeitura(nova) > PocoPrint.notaDaLeitura(preenchida) ? nova : preenchida;
+  }
+  let texto = await textoDaPassagem(['-Escala', '2']);
+  if (!texto || PocoPrint.leituraIncompleta(texto)) {
+    texto = melhorLeitura(texto, await textoDaPassagem(['-Escala', '3']));
+  }
+  if (!texto || PocoPrint.leituraIncompleta(texto)) {
+    texto = melhorLeitura(texto, await textoDaPassagem(['-Escala', '4']));
+  }
+  if (!texto || PocoPrint.leituraIncompleta(texto)) {
+    texto = melhorLeitura(texto, await textoDaPassagem(['-Escala', '2', '-Limiar']));
+  }
+  if (texto) return texto;
+  return textoDaPassagem([]);
 }
 async function lerPrintDaTela() {
   const arquivo = arquivoPrintPoco();

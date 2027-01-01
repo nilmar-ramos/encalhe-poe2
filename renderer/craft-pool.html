@@ -224,6 +224,15 @@
       const lista = grupos();
       return lista.find(g => g.id === abaAtual) || lista[0] || { modo: 'colunas', prefixos: [], sufixos: [], familias: [] };
     }
+    function ehJoia() {
+      const item = (dados && dados.item) || {};
+      const tiers = window.EncalheTiers;
+      const id = tiers && tiers.pecaDoItem ? tiers.pecaDoItem(item) : '';
+      if (id === 'joia' || id === 'fonte') return true;
+      const classe = String(item.classe || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      if (/^(?:joias?|jewels?)$/.test(classe)) return true;
+      return /^Joia\b/.test(String((dados && dados.texto) || ''));
+    }
     function familiasDoGrupo(g) {
       if (!g) return [];
       if (g.modo === 'lista') return g.familias || [];
@@ -308,7 +317,9 @@
       const lendo = !lista.some(g => familiasDoGrupo(g).length) && /Lendo /.test((dados && dados.texto) || '');
       desenharAbas();
       const g = grupoAtual();
-      pocoAbrir.hidden = g.id !== 'desecrated';
+      const joia = ehJoia();
+      pocoAbrir.hidden = joia || g.id !== 'desecrated';
+      if (joia && !pocoPagina.hidden) fecharPaginaPoco();
       if (lendo) {
         colsNormais.hidden = false;
         listaUnica.hidden = true;

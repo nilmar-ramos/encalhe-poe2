@@ -209,6 +209,8 @@
     const classe = paginaDaClasse(item && item.classe);
     if (!classe) return [];
     const saida = [];
+    const nomeJoia = normalizar((item && item.nome) || '') + ' ' + normalizar((item && item.base) || '');
+    if (classe === 'Jewels' && /coracao da fonte|heart of the well/.test(nomeJoia)) saida.push('Heart_of_the_Well');
     if (CLASSES_COM_ATRIBUTO[classe]) {
       const attrs = [];
       const temReq = !!(item.forca || item.destreza || item.inteligencia);

@@ -56,13 +56,15 @@
     const texto = String(linha || '')
       .replace(/\s+/g, ' ')
       .trim()
-      .replace(/(aumentad[oa]s?\s+em\s+)(\d{1,3})96\b/ig, '$1$2%');
+      .replace(/(aumentad[oa]s?\s+em\s+)(\d{1,3})96\b/ig, '$1$2%')
+      .replace(/\b(\d{1,3})\s*0\s*[\/⁄]\s*0\b/g, '$1%');
     const critico = /[A-ZÁÉÍÓÚ]{3,}/.test(texto) ? 'CRÍTICO' : 'crítico';
     return texto.replace(/cr[iíì]t[iíìl]c[oó]/gi, critico);
   }
 
   function ehValorSolto(texto) {
-    return /^[+\-]?\d+(?:[.,]\d+)?\s*%?$/.test(String(texto || '').trim());
+    const t = String(texto || '').trim();
+    return /^[+\-]?\d+(?:[.,]\d+)?\s*%?$/.test(t) || /^(?:aumentad[oa]s?|reduzid[oa]s?)\s+em\s+[+\-]?\d+(?:[.,]\d+)?\s*%?$/i.test(t);
   }
 
   function linhaSemValor(texto) {
@@ -74,6 +76,14 @@
     const saida = [];
     (linhas || []).forEach(linha => {
       const texto = String((linha && linha.texto) || linha || '').replace(/\s+/g, ' ').trim();
+      if (/^[+\-]?\d+(?:[.,]\d+)?\s*%?$/.test(texto)) {
+        for (let i = saida.length - 1; i >= 0; i--) {
+          if (linhaSemValor(saida[i].texto)) {
+            saida[i].texto = saida[i].texto + ' ' + texto;
+            return;
+          }
+        }
+      }
       const anterior = saida[saida.length - 1];
       if (anterior && linhaSemValor(anterior.texto) && ehValorSolto(texto)) {
         anterior.texto = anterior.texto + ' ' + texto;
@@ -89,6 +99,48 @@
     const linhas = String(texto || '').split(/\n/).map(l => l.trim()).filter(Boolean);
     if (linhas.length < 3) return true;
     return linhas.some(l => !/\d/.test(l));
+  }
+
+  function letrasDaLinha(texto) {
+    return normalizar(texto).replace(/[^a-z]+/g, '');
+  }
+
+  function valorNoFim(texto) {
+    const m = String(texto || '').trim().match(/([+\-]?\d+(?:[.,]\d+)?\s*%?)\s*$/);
+    return m ? m[1].replace(/\s+/g, '') : '';
+  }
+
+  function linhasParecidas(a, b) {
+    if (!a || !b) return false;
+    if (a === b || a.indexOf(b) >= 0 || b.indexOf(a) >= 0) return Math.min(a.length, b.length) >= 12;
+    if (Math.abs(a.length - b.length) > 3) return false;
+    const linha = [];
+    for (let j = 0; j <= b.length; j++) linha[j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      let anterior = linha[0];
+      linha[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const guardado = linha[j];
+        const custo = a[i - 1] === b[j - 1] ? 0 : 1;
+        linha[j] = Math.min(linha[j] + 1, linha[j - 1] + 1, anterior + custo);
+        anterior = guardado;
+      }
+    }
+    return linha[b.length] <= 3;
+  }
+
+  function completarValores(base, extra) {
+    const linhasBase = String(base || '').split(/\n/).map(l => l.trim()).filter(Boolean);
+    const linhasExtra = String(extra || '').split(/\n/).map(l => l.trim()).filter(Boolean);
+    if (!linhasBase.length) return linhasExtra.join('\n');
+    return linhasBase.map(linha => {
+      if (/\d/.test(linha)) return linha;
+      const alvo = letrasDaLinha(linha);
+      if (alvo.length < 12) return linha;
+      const hit = linhasExtra.find(outra => /\d/.test(outra) && linhasParecidas(alvo, letrasDaLinha(outra)));
+      const valor = hit ? valorNoFim(hit) : '';
+      return valor ? linha + ' ' + valor : linha;
+    }).join('\n');
   }
 
   function notaDaLeitura(texto) {
@@ -107,7 +159,8 @@
       const titulo = titulos[i];
       const confirmar = lista.find(l => ehConfirmar(l.texto) && l.y > titulo.y && (l.y - titulo.y) < 980 && pertoDoTitulo(l, titulo));
       if (!confirmar) continue;
-      const miolo = lista.filter(l => l.y > titulo.y + titulo.h - 2 && l.y < confirmar.y && pertoDoTitulo(l, titulo));
+      const miolo = lista.filter(l => l.y > titulo.y + titulo.h - 2 && l.y < confirmar.y && pertoDoTitulo(l, titulo))
+        .sort((a, b) => a.y - b.y || a.x - b.x);
       return { titulo, confirmar, linhas: [titulo].concat(miolo, [confirmar]) };
     }
     return null;
@@ -137,11 +190,11 @@
     const brutas = bloco
       ? bloco.linhas.filter(l => !ehTituloPoco(l.texto) && !ehConfirmar(l.texto))
       : lista.filter(l => !ehTituloPoco(l.texto) && !ehConfirmar(l.texto) && (/[A-Za-zÀ-ÿ]{3,}/.test(l.texto) || /\d/.test(l.texto)));
-    const fonte = juntarValorQuebrado(brutas);
+    const fonte = juntarValorQuebrado(brutas.map(l => Object.assign({}, l, { texto: corrigirLinhaOcr(l.texto) })));
     return fonte.map(l => corrigirLinhaOcr(l.texto)).filter(Boolean).join('\n');
   }
 
-  const api = { linhasDoOcr, blocoDoPoco, recorteDoBloco, textoDasOpcoes, corrigirLinhaOcr, leituraIncompleta, notaDaLeitura };
+  const api = { linhasDoOcr, blocoDoPoco, recorteDoBloco, textoDasOpcoes, corrigirLinhaOcr, leituraIncompleta, notaDaLeitura, completarValores };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EncalhePocoPrint = api;
 })(typeof window !== 'undefined' ? window : globalThis);
