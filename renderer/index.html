@@ -11,7 +11,7 @@
 <aside class="lateral">
   <div class="marca">
     <img src="../assets/icone.png" alt="">
-    <div class="rotulo"><strong>Workbench</strong><span>POE 2</span></div>
+    <div class="rotulo"><strong>Workbench</strong><span>POE 2</span><small id="marcaVersao"></small></div>
   </div>
   <nav class="nav" aria-label="Seções">
     <button type="button" class="on" data-vista="anuncios" title="Anúncios"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.6V4.5a1 1 0 0 1 1-1h7.1a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-6.1 6.1a2 2 0 0 1-2.8 0l-7-7a2 2 0 0 1-.6-1.4Z"/><circle cx="8" cy="8" r="1.3"/></svg><span class="rotulo">Anúncios</span><span class="conta-nav" id="navAnuncios"></span></button>
@@ -200,7 +200,7 @@ function carregando(ligado) {
 }
 const comparacoes = {};
 const titulos = { anuncios:'Anúncios', vendidos:'Histórico', conta:'Conta', craft:'Craft', preco:'Preço', economia:'Economia', filtro:'Filtro', config:'Comandos' };
-const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'Vendas dos últimos 7 dias', conta:'Sua conta e a liga da consulta', craft:'Modificadores da peça sob o mouse', preco:'Preço do item sob o mouse', economia:'Sinais de queda, alta e liquidez, e as tabelas do poe.ninja', filtro:'Como cada item aparece no chão', config:'Uma tecla para cada comando do chat' };
+const subtitulos = { anuncios:'Seus itens de compra imediata e há quanto tempo estão parados', vendidos:'Vendas dos últimos 7 dias', conta:'Sua conta e a liga da consulta', craft:'Modificadores da peça sob o mouse', preco:'Preço do item sob o mouse', economia:'Busca, moeda e liga no alto, sinais da semana e as tabelas do poe.ninja', filtro:'Como cada item aparece no chão', config:'Uma tecla para cada comando do chat' };
 let horaBusca = 0;
 function atualizarRodape() {
   const temNome = !!$('conta').value.trim();
@@ -1069,13 +1069,24 @@ $('versaoNova').addEventListener('click', async () => {
   $('versaoNovaTitulo').textContent = 'Não atualizou';
   $('versaoNovaAcao').textContent = 'Baixar pela página';
 });
+function mostrarVersao(atual) {
+  const versao = String(atual || '').trim();
+  if (!versao) return;
+  $('rodVersao').textContent = 'Versão ' + versao;
+  $('marcaVersao').textContent = versao;
+}
 (async () => {
-  const v = await window.app.verificarVersao();
-  $('rodVersao').textContent = 'Versão ' + v.atual;
-  if (!v.nova) return;
-  $('versaoNovaTitulo').textContent = 'Versão nova ' + v.nova;
-  $('versaoNova').title = 'Versão ' + v.nova + ' disponível';
-  $('versaoNova').hidden = false;
+  try {
+    if (window.app && window.app.versaoApp) mostrarVersao(await window.app.versaoApp());
+  } catch (e) {}
+  try {
+    const v = await window.app.verificarVersao();
+    if (v && v.atual) mostrarVersao(v.atual);
+    if (!v || !v.nova) return;
+    $('versaoNovaTitulo').textContent = 'Versão nova ' + v.nova;
+    $('versaoNova').title = 'Versão ' + v.nova + ' disponível';
+    $('versaoNova').hidden = false;
+  } catch (e) {}
 })();
 </script>
 </body>

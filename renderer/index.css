@@ -25,6 +25,8 @@ h1 { margin:0; flex:none; font:700 18px/1 var(--titulo); color:var(--ouro-claro)
 .marca img { width:40px; height:40px; flex:none; }
 .marca strong { display:block; font:700 15px/1.15 var(--titulo); color:var(--ouro-claro); text-transform:uppercase; letter-spacing:.03em; }
 .marca .rotulo span { display:inline-block; margin-top:5px; padding:1px 8px; border:1px solid #8a4427; border-radius:20px; background:#3a1c16; color:var(--brasa-claro); font-size:13px; font-weight:700; line-height:1.35; }
+.marca small { display:block; margin-top:4px; color:var(--ouro); font-size:12px; font-weight:700; letter-spacing:.02em; }
+.marca small:empty { display:none; }
 .nav { display:flex; flex-direction:column; gap:4px; }
 .nav button, #recolher {
   position:relative; display:flex; align-items:center; gap:10px; padding:10px 11px; text-align:left; white-space:nowrap;
@@ -188,7 +190,7 @@ tr.mantido td { background:#1b1d2d; }
 .eco-cabeca h2 { margin:0; font:700 22px/1.15 var(--titulo); color:var(--ouro-claro); letter-spacing:.04em; text-transform:uppercase; }
 .eco-cabeca p { margin:4px 0 0; color:var(--fraco); font-size:14px; }
 .eco-barra, .filtro-topo, .filtro-levar { flex:none; display:flex; flex-wrap:wrap; gap:10px; align-items:end; padding:12px 14px; border-bottom:1px solid var(--linha); }
-.eco-barra input[type=search] { flex:1 1 240px; min-width:180px; }
+.eco-barra input[type=search] { flex:1 1 18rem; min-width:18rem; }
 .eco-barra label, .filtro-levar label, .filtro-editor label { flex:0 1 180px; min-width:9.5rem; }
 .eco-barra label, .filtro-levar label { margin-bottom:0; }
 .eco-barra input[type=search],
@@ -217,8 +219,8 @@ tr.mantido td { background:#1b1d2d; }
   padding-right:14px;
   font-weight:700;
 }
-#ecoBarraSinais input[type=search] { flex:1 1 220px; min-width:160px; }
-#ecoBarraSinais label:has(#sinalLiga), #ecoBarraTabela label:has(#ecoLiga) { flex-basis:13.5rem; min-width:13.5rem; }
+#ecoBarra label:has(#ecoLiga) { flex:1 1 18.5rem; min-width:18.5rem; }
+#ecoBarra select { width:100%; }
 .filtro-topo .filtro-base-campo { flex:1 1 280px; min-width:220px; display:flex; align-items:center; gap:8px; margin:0; }
 .filtro-topo .filtro-base-campo select { flex:1; }
 .eco-barra button, .filtro-topo button, .filtro-levar button { width:auto; }
@@ -232,6 +234,9 @@ tr.mantido td { background:#1b1d2d; }
 .eco-nome span { display:inline-block; vertical-align:middle; }
 .eco-valor, .eco-lista td:nth-last-child(1) { white-space:nowrap; }
 .eco-sub { color:var(--fraco); font-size:13px; text-transform:uppercase; letter-spacing:.03em; }
+.eco-cat { color:var(--fraco); white-space:nowrap; }
+.eco-acoes { white-space:nowrap; }
+.eco-acoes button + button { margin-left:6px; }
 .eco-mud { white-space:nowrap; }
 .eco-spark { width:72px; height:22px; margin-right:6px; vertical-align:middle; }
 .eco-sobe { color:var(--ok); }
@@ -356,6 +361,8 @@ tr.mantido td { background:#1b1d2d; }
 #rodConta.nome::before { background:var(--obs); }
 #rodConta.logado::before { background:var(--ok); }
 #rodHora:empty { display:none; }
+#rodVersao { color:var(--ouro); font-weight:700; font-variant-numeric:tabular-nums; }
+#rodVersao:empty { display:none; }
 
 /* Carregando */
 #carregando { position:fixed; top:46px; right:0; bottom:34px; left:232px; z-index:40; display:flex; align-items:center; justify-content:center; background:rgba(12,9,16,.74); }

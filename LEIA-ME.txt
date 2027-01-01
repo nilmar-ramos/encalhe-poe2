@@ -61,12 +61,13 @@ Se não achar anúncio, a busca pode pedir menos modificadores,
 sem baixar esses valores, e a janela mostra o que mudou.
 O botão abre a mesma busca no site oficial. Se F8 já estiver em uso,
 abra Preço e escolha outro atalho.
-Em Economia, Sinais lê os últimos 7 dias e separa queda com
-liquidez, alta com liquidez e preço pouco confiável. Clique num
-item para ver o motivo e o gráfico. O app só avisa. A compra e
-a venda ficam no jogo. Nas outras categorias, escolha a liga.
-A busca acha o nome em português ou em inglês. Os preços vêm
-do poe.ninja.
+Em Economia, a busca, a moeda e a liga ficam no alto e valem
+para a aba inteira. Digite o nome e o app procura em todas as
+classes, em português ou em inglês. Sinais lê os últimos 7 dias
+e separa queda com liquidez, alta com liquidez e preço pouco
+confiável. Clique num item para ver o motivo e o gráfico. O app
+só avisa. A compra e a venda ficam no jogo. Os preços vêm do
+poe.ninja.
 Em Filtro, escolha o filtro online ou o arquivo da pasta do jogo.
 Dá para mostrar ou esconder o item e mudar tier, cores, tamanho,
 feixe de luz, ícone do minimapa e som. Equipamentos também se
@@ -142,6 +143,7 @@ O que mais ele faz:
   Pede o login da conta oficial. O site limita essa leitura, então
   o app espera 15 minutos antes de pedir de novo.
 
+A versão do app aparece embaixo do nome Workbench e no rodapé.
 VERSÃO NOVA: ao abrir, o app confere no GitHub se saiu uma versão
 nova. Se saiu, aparece um botão na barra da esquerda. Clique nele:
 o app baixa a versão nova, troca o próprio arquivo e reabre.

@@ -2337,6 +2337,7 @@ function versaoMaior(a, b) {
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
   return false;
 }
+ipcMain.handle('versao-app', () => app.getVersion());
 ipcMain.handle('verificar-versao', async () => {
   const atual = app.getVersion();
   try {
@@ -2547,6 +2548,73 @@ async function tabelaEconomia(liga, tipo, forcar) {
   await Promise.all(linhas.map(async linha => { linha.icone = await iconeEmbutido(linha.icone); }));
   return { ok: true, unico: info.unico, rates, linhas, pagina: info.pagina };
 }
+async function buscaEconomia(liga, forcar) {
+  const tipos = Object.keys(TIPOS_ECONOMIA);
+  if (forcar) {
+    for (const tipo of tipos) {
+      cacheNinja.delete(liga + '|' + tipo);
+      cacheNinja.delete('stash|' + liga + '|' + tipo);
+    }
+  }
+  const pt = await nomesEmPortugues();
+  const falhas = [];
+  let rates = {};
+  const blocos = await emFila(tipos, 3, async tipo => {
+    const info = TIPOS_ECONOMIA[tipo];
+    try {
+      let dados = info.unico ? await overviewUnicos(liga, tipo) : await overviewNinja(liga, tipo);
+      if (info.unico && (!dados || !dados.lines.length) && tipo === 'UniqueTablets') dados = await overviewUnicos(liga, 'PrecursorTablets');
+      if (!dados) { falhas.push(NOMES_ECONOMIA[tipo] || tipo); return []; }
+      if (!rates.exalted && dados.core && dados.core.rates) rates = dados.core.rates;
+      const porId = new Map((dados.items || []).map(i => [i.id, i]));
+      return (dados.lines || []).map(l => {
+        if (info.unico) {
+          return {
+            id: l.detailsId || l.name,
+            tipo,
+            categoria: NOMES_ECONOMIA[tipo] || tipo,
+            unico: true,
+            nome: l.name || '',
+            pt: pt.get(l.name) || '',
+            base: l.baseType || '',
+            icone: iconeEconomia(l.icon),
+            valor: Number(l.primaryValue) || 0,
+            anuncios: Number(l.listingCount) || 0,
+            volume: 0,
+            nivel: Number(l.levelRequired) || 0,
+            corrompido: !!l.corrupted,
+            spark: l.sparkLine ? { change: l.sparkLine.totalChange, data: l.sparkLine.data || [] } : null
+          };
+        }
+        const item = porId.get(l.id) || {};
+        return {
+          id: l.id,
+          tipo,
+          categoria: NOMES_ECONOMIA[tipo] || tipo,
+          unico: false,
+          nome: item.name || l.id,
+          pt: pt.get(item.name) || '',
+          base: '',
+          icone: iconeEconomia(item.image),
+          valor: Number(l.primaryValue) || 0,
+          volume: Number(l.volumePrimaryValue) || 0,
+          anuncios: 0,
+          spark: l.sparkline ? { change: l.sparkline.totalChange, data: l.sparkline.data || [] } : null
+        };
+      }).filter(l => l.nome);
+    } catch (e) {
+      falhas.push(NOMES_ECONOMIA[tipo] || tipo);
+      return [];
+    }
+  });
+  const linhas = blocos.flat();
+  if (!linhas.length) return { ok: false, error: 'Não consegui ler a economia agora.' };
+  if (!rates.exalted) {
+    const moedas = await overviewNinja(liga, 'Currency');
+    rates = (moedas && moedas.core && moedas.core.rates) || rates;
+  }
+  return { ok: true, rates, linhas, falhas };
+}
 ipcMain.handle('ligas-economia', async () => {
   try {
     const r = await requestJson('https://poe.ninja/poe2/api/economy/leagues');
@@ -2559,6 +2627,10 @@ ipcMain.handle('ligas-economia', async () => {
 });
 ipcMain.handle('tabela-economia', async (_event, liga, tipo, forcar) => {
   try { return await tabelaEconomia(ligaEconomiaOk(liga), String(tipo || ''), !!forcar); }
+  catch (e) { return { ok: false, error: 'Não consegui ler a economia agora.' }; }
+});
+ipcMain.handle('busca-economia', async (_event, liga, forcar) => {
+  try { return await buscaEconomia(ligaEconomiaOk(liga), !!forcar); }
   catch (e) { return { ok: false, error: 'Não consegui ler a economia agora.' }; }
 });
 ipcMain.handle('abrir-economia-site', async (_event, liga, tipo) => {

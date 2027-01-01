@@ -1,6 +1,6 @@
 {
   "name": "anuncios-parados-poe2",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "private": true,
   "description": "Mostra os anúncios parados no trade do Path of Exile 2, avisa quando vale baixar o preço ou tirar, e ajuda a escolher opções de craft. Só avisa: não muda preço nem mexe em arquivo nenhum.",
   "author": "nilmar-ramos",
@@ -12,7 +12,8 @@
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win --x64 --publish never",
-    "publicar": "node build/publicar.js"
+    "publicar": "node build/publicar.js",
+    "lancar": "node build/lancar.js"
   },
   "devDependencies": {
     "electron": "^33.0.0",

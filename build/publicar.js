@@ -7,6 +7,7 @@ const path = require('path');
 const raiz = path.join(__dirname, '..');
 const versao = require('../package.json').version;
 const tag = 'v' + versao;
+const repo = 'nilmar-ramos/encalhe-poe2';
 const origem = path.join(raiz, 'dist', 'Workbench.exe');
 // Os nomes antigos vão junto para quem ainda está numa versão anterior conseguir atualizar.
 const envioEncalhe = path.join(raiz, 'dist', 'Encalhe.exe');
@@ -18,6 +19,13 @@ function rodar(cmd, args) {
   // direto, senão um título com espaço se parte no meio.
   const peloShell = cmd === 'npm' && process.platform === 'win32';
   execFileSync(peloShell ? 'npm.cmd' : cmd, args, { cwd: raiz, stdio: 'inherit', shell: peloShell });
+}
+
+try {
+  execFileSync('gh', ['release', 'view', tag, '--repo', repo], { cwd: raiz, stdio: 'ignore' });
+  throw new Error('O release ' + tag + ' já existe no GitHub. Suba a versão antes de publicar.');
+} catch (e) {
+  if (e && e.message && e.message.includes('já existe')) throw e;
 }
 
 rodar('npm', ['run', 'build']);

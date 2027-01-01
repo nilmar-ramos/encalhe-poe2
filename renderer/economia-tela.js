@@ -22,8 +22,8 @@
     ['fraco', 'Preço pouco confiável']
   ];
   const estado = {
-    tipo: 'Sinais', dados: null, sinais: null, erro: '', carregando: false, pedido: 0,
-    q: '', mostrar: 'auto', liga: '', ligas: [],
+    tipo: 'Sinais', dados: null, busca: null, sinais: null, erro: '', carregando: false, pedido: 0,
+    q: '', mostrar: 'auto', liga: '', ligas: [], carga: '',
     ordem: { chave: 'valor', dir: -1 },
     faixa: 'queda', grupo: 'tudo', piso: 0.1,
     escolhido: '', historico: null, historicoPedido: 0, icones: {}, iconesPedidos: {}
@@ -112,19 +112,16 @@
             '<h2 id="ecoTitulo">Sinais</h2>' +
             '<p id="ecoFonte"></p>' +
           '</div>' +
-          '<div class="eco-barra" id="ecoBarraTabela">' +
-            '<input id="ecoBusca" type="search" placeholder="Filtrar pelo nome (EN ou PT)" autocomplete="off" aria-label="Filtrar pelo nome">' +
+          '<div class="eco-barra" id="ecoBarra">' +
+            '<input id="ecoBusca" type="search" placeholder="Buscar em todas as classes (EN ou PT)" autocomplete="off" aria-label="Buscar em todas as classes">' +
             '<label>Mostrar<select id="ecoMoeda"><option value="auto">Automático</option><option value="divine">Divine</option><option value="exalted">Exalted</option><option value="chaos">Chaos</option></select></label>' +
             '<label>Liga<select id="ecoLiga"></select></label>' +
             '<button type="button" class="mini" id="ecoNinja">poe.ninja</button>' +
             '<button type="button" class="mini" id="ecoAtualizar" title="Atualizar">Atualizar</button>' +
           '</div>' +
           '<div class="eco-barra oculto" id="ecoBarraSinais">' +
-            '<input id="sinalBusca" type="search" placeholder="Filtrar pelo nome (EN ou PT)" autocomplete="off" aria-label="Filtrar sinais pelo nome">' +
             '<label>Valor mínimo<select id="sinalPiso"><option value="0">Qualquer valor</option><option value="0.1" selected>0,1 Divine</option><option value="0.5">0,5 Divine</option><option value="1">1 Divine</option></select></label>' +
-            '<label>Mostrar<select id="sinalGrupo"><option value="tudo">Tudo</option><option value="troca">Troca</option><option value="unicos">Únicos</option></select></label>' +
-            '<label>Liga<select id="sinalLiga"></select></label>' +
-            '<button type="button" class="mini" id="sinalAtualizar">Atualizar</button>' +
+            '<label>Itens<select id="sinalGrupo"><option value="tudo">Tudo</option><option value="troca">Troca</option><option value="unicos">Únicos</option></select></label>' +
           '</div>' +
           '<p class="eco-nota" id="ecoNota"></p>' +
           '<div class="eco-lista" id="ecoLista"></div>' +
@@ -142,25 +139,47 @@
       estado.tipo = b.dataset.eco;
       estado.q = '';
       if ($('ecoBusca')) $('ecoBusca').value = '';
-      if ($('sinalBusca')) $('sinalBusca').value = '';
       carregar(false);
     });
-    $('ecoBusca').addEventListener('input', () => { estado.q = $('ecoBusca').value; desenharLista(); });
-    $('ecoMoeda').addEventListener('change', () => { estado.mostrar = $('ecoMoeda').value; desenharLista(); });
-    $('ecoLiga').addEventListener('change', () => { estado.liga = $('ecoLiga').value; if ($('sinalLiga')) $('sinalLiga').value = estado.liga; carregar(false); });
-    $('ecoAtualizar').addEventListener('click', () => carregar(true));
+    $('ecoBusca').addEventListener('input', () => {
+      const tinhaBusca = modoBusca();
+      estado.q = $('ecoBusca').value;
+      if (modoBusca()) {
+        if (estado.busca) {
+          desenharNav();
+          desenharLista();
+          if ($('ecoNota')) $('ecoNota').textContent = 'Digite o nome em português ou em inglês. A busca olha todas as classes.';
+        } else if (!(estado.carregando && estado.carga === 'busca')) {
+          carregar(false);
+        } else {
+          desenharNav();
+          desenharLista();
+        }
+      } else if (tinhaBusca) {
+        carregar(false);
+      }
+    });
+    $('ecoMoeda').addEventListener('change', () => {
+      estado.mostrar = $('ecoMoeda').value;
+      if (modoBusca() || !modoSinais()) desenharLista();
+      else desenharSinais();
+    });
+    $('ecoLiga').addEventListener('change', () => {
+      estado.liga = $('ecoLiga').value;
+      estado.busca = null;
+      estado.dados = null;
+      estado.sinais = null;
+      carregar(false);
+    });
+    $('ecoAtualizar').addEventListener('click', () => {
+      if (modoBusca()) estado.busca = null;
+      carregar(true);
+    });
     $('ecoNinja').addEventListener('click', () => {
       if (window.app && window.app.abrirEconomiaSite) window.app.abrirEconomiaSite(estado.liga, estado.tipo);
     });
-    $('sinalBusca').addEventListener('input', () => { estado.q = $('sinalBusca').value; desenharSinais(); });
     $('sinalPiso').addEventListener('change', () => { estado.piso = Number($('sinalPiso').value) || 0; estado.escolhido = ''; desenharSinais(); });
     $('sinalGrupo').addEventListener('change', () => { estado.grupo = $('sinalGrupo').value; estado.escolhido = ''; desenharSinais(); });
-    $('sinalLiga').addEventListener('change', () => {
-      estado.liga = $('sinalLiga').value;
-      if ($('ecoLiga')) $('ecoLiga').value = estado.liga;
-      carregar(false);
-    });
-    $('sinalAtualizar').addEventListener('click', () => carregar(true));
     $('ecoLista').addEventListener('click', ev => {
       const th = ev.target.closest('button[data-ordem]');
       if (th) {
@@ -172,8 +191,19 @@
       }
       const trade = ev.target.closest('button[data-trade]');
       if (trade && window.app && window.app.abrirTradeUnico) {
-        const linha = estado.dados && estado.dados.linhas[Number(trade.dataset.trade)];
+        const d = dadosLista();
+        const linha = d && d.linhas[Number(trade.dataset.trade)];
         if (linha) window.app.abrirTradeUnico(estado.liga, linha.nome, linha.base);
+      }
+      const tabela = ev.target.closest('button[data-tabela]');
+      if (tabela) {
+        const d = dadosLista();
+        const linha = d && d.linhas[Number(tabela.dataset.tabela)];
+        if (!linha || !linha.tipo) return;
+        estado.tipo = linha.tipo;
+        estado.q = '';
+        if ($('ecoBusca')) $('ecoBusca').value = '';
+        carregar(false);
       }
     });
     $('ecoSinais').addEventListener('click', ev => {
@@ -199,8 +229,9 @@
       if (acao.dataset.acao === 'ninja' && window.app && window.app.abrirEconomiaItem) window.app.abrirEconomiaItem(estado.liga, item.tipo, item.detailsId);
       if (acao.dataset.acao === 'tabela') {
         estado.tipo = item.tipo;
-        estado.q = item.nome;
-        carregar(false).then(() => { if ($('ecoBusca')) { $('ecoBusca').value = item.nome; estado.q = item.nome; desenharLista(); } });
+        estado.q = '';
+        if ($('ecoBusca')) $('ecoBusca').value = '';
+        carregar(false);
       }
     });
   }
@@ -213,11 +244,15 @@
     return 'Economia';
   }
   function modoSinais() { return estado.tipo === 'Sinais'; }
+  function modoBusca() { return !!plano(String(estado.q || '').trim()); }
   function desenharNav() {
-    $('ecoNav').querySelectorAll('button[data-eco]').forEach(b => b.classList.toggle('on', b.dataset.eco === estado.tipo));
-    if ($('ecoTitulo')) $('ecoTitulo').textContent = nomeCategoria();
+    $('ecoNav').querySelectorAll('button[data-eco]').forEach(b => b.classList.toggle('on', !modoBusca() && b.dataset.eco === estado.tipo));
+    if ($('ecoTitulo')) $('ecoTitulo').textContent = modoBusca() ? 'Busca' : nomeCategoria();
     if ($('ecoFonte')) {
-      if (modoSinais()) {
+      if (modoBusca()) {
+        const n = estado.busca && estado.busca.linhas ? estado.busca.linhas.length : 0;
+        $('ecoFonte').textContent = estado.carregando ? 'Lendo todas as classes…' : ('poe.ninja · ' + (estado.liga || '') + (n ? ' · ' + n + ' itens em todas as classes' : ''));
+      } else if (modoSinais()) {
         const n = estado.sinais && estado.sinais.itens ? estado.sinais.itens.length : 0;
         $('ecoFonte').textContent = estado.carregando ? 'Lendo a economia da liga…' : ('poe.ninja · ' + (estado.liga || '') + (n ? ' · ' + n + ' itens lidos' : ''));
       } else {
@@ -225,20 +260,23 @@
         $('ecoFonte').textContent = estado.carregando ? 'Buscando no poe.ninja…' : ('poe.ninja · ' + (estado.liga || '') + (n ? ' · ' + n + ' itens' : ''));
       }
     }
-    $('ecoBarraTabela').classList.toggle('oculto', modoSinais());
-    $('ecoBarraSinais').classList.toggle('oculto', !modoSinais());
-    $('ecoLista').classList.toggle('oculto', modoSinais());
-    $('ecoSinais').classList.toggle('oculto', !modoSinais());
+    if ($('ecoNinja')) $('ecoNinja').hidden = modoBusca() || modoSinais();
+    $('ecoBarraSinais').classList.toggle('oculto', modoBusca() || !modoSinais());
+    $('ecoLista').classList.toggle('oculto', !modoBusca() && modoSinais());
+    $('ecoSinais').classList.toggle('oculto', modoBusca() || !modoSinais());
   }
 
+  function dadosLista() {
+    return modoBusca() ? estado.busca : estado.dados;
+  }
   function linhasFiltradas() {
-    const d = estado.dados;
+    const d = dadosLista();
     if (!d) return [];
     const q = plano(estado.q.trim());
     let rows = d.linhas.slice();
-    if (q) rows = rows.filter(l => [l.nome, l.pt, l.base].some(s => plano(s).includes(q)));
+    if (q) rows = rows.filter(l => [l.nome, l.pt, l.base, l.categoria].some(s => plano(s).includes(q)));
     const k = estado.ordem.chave;
-    const val = l => k === 'nome' ? plano(l.pt || l.nome) : k === 'mudanca' ? (l.spark && l.spark.change != null ? l.spark.change : -Infinity) : k === 'conta' ? (d.unico ? l.anuncios : l.volume) : k === 'nivel' ? (l.nivel || 0) : l.valor;
+    const val = l => k === 'nome' ? plano(l.pt || l.nome) : k === 'mudanca' ? (l.spark && l.spark.change != null ? l.spark.change : -Infinity) : k === 'conta' ? ((d.unico || l.unico) ? l.anuncios : l.volume) : k === 'nivel' ? (l.nivel || 0) : l.valor;
     rows.sort((a, b) => {
       const x = val(a), y = val(b);
       return (typeof x === 'string' ? x.localeCompare(y, 'pt-BR') : x - y) * estado.ordem.dir;
@@ -248,33 +286,47 @@
 
   function desenharLista() {
     const box = $('ecoLista');
-    if (!box || modoSinais()) return;
-    if (estado.carregando) { box.innerHTML = '<p class="vazio">Buscando no poe.ninja…</p>'; return; }
+    if (!box || (!modoBusca() && modoSinais())) return;
+    if (estado.carregando) { box.innerHTML = '<p class="vazio">' + (modoBusca() ? 'Lendo todas as classes…' : 'Buscando no poe.ninja…') + '</p>'; return; }
     if (estado.erro) { box.innerHTML = '<p class="vazio">' + esc(estado.erro) + '</p>'; return; }
-    const d = estado.dados;
+    const d = dadosLista();
     if (!d) { box.innerHTML = ''; return; }
     const rows = linhasFiltradas();
+    const busca = modoBusca();
+    const unico = !busca && d.unico;
     const marca = (chave, rotulo) => {
       const on = estado.ordem.chave === chave;
       return '<th><button type="button" data-ordem="' + chave + '"' + (on ? ' class="on"' : '') + '>' + rotulo + (on ? (estado.ordem.dir < 0 ? ' ▼' : ' ▲') : '') + '</button></th>';
     };
-    const head = '<tr>' + marca('nome', 'Nome') + (d.unico ? marca('nivel', 'Nível') : '') + marca('valor', 'Valor') + marca('mudanca', 'Últimos 7 dias') + marca('conta', d.unico ? 'Anúncios' : 'Volume 24 h') + (d.unico ? '<th></th>' : '') + '</tr>';
-    const body = rows.slice(0, 1000).map(l => {
+    const head = '<tr>' + marca('nome', 'Nome') + (busca ? '<th>Classe</th>' : '') + (unico ? marca('nivel', 'Nível') : '') + marca('valor', 'Valor') + marca('mudanca', 'Últimos 7 dias') + marca('conta', busca ? 'Liquidez' : (unico ? 'Anúncios' : 'Volume 24 h')) + ((unico || busca) ? '<th></th>' : '') + '</tr>';
+    const visiveis = rows.slice(0, 1000);
+    const body = visiveis.map(l => {
       const ic = iconeSeguro(l.icone);
-      const sub = [l.pt && l.pt !== l.nome ? l.pt : '', d.unico ? l.base : '', l.corrompido ? 'corrompido' : ''].filter(Boolean).join(' · ');
-      const poucos = d.unico && l.anuncios < 20;
+      const sub = [l.pt && l.pt !== l.nome ? l.pt : '', (unico || l.unico) ? l.base : '', l.corrompido ? 'corrompido' : ''].filter(Boolean).join(' · ');
+      const poucos = (unico || l.unico) && l.anuncios < 20;
+      const liquidez = (unico || l.unico) ? numero(l.anuncios || 0, 0) : numero(l.volume || 0, 1) + ' div';
+      const idx = d.linhas.indexOf(l);
+      const acoes = (unico || busca)
+        ? '<td class="eco-acoes">' +
+            (l.unico || unico ? '<button type="button" class="mini" data-trade="' + idx + '">Trade</button>' : '') +
+            (busca ? '<button type="button" class="mini" data-tabela="' + idx + '">Tabela</button>' : '') +
+          '</td>'
+        : '';
       return '<tr>' +
         '<td class="eco-nome">' + (ic ? '<img src="' + esc(ic) + '" alt="" referrerpolicy="no-referrer">' : '') + '<span><b>' + esc(l.nome) + '</b>' + (sub ? '<div class="eco-sub">' + esc(sub) + '</div>' : '') + '</span></td>' +
-        (d.unico ? '<td>' + (l.nivel || '') + '</td>' : '') +
+        (busca ? '<td class="eco-cat">' + esc(l.categoria || '') + '</td>' : '') +
+        (unico ? '<td>' + (l.nivel || '') + '</td>' : '') +
         '<td class="eco-valor">' + esc(textoValor(l, d.rates)) + '</td>' +
         '<td class="eco-mud">' + spark(l.spark) + mudanca(l.spark) + '</td>' +
-        '<td' + (poucos ? ' class="eco-poucos" title="Poucos anúncios: o preço pode estar errado."' : '') + '>' + (d.unico ? numero(l.anuncios || 0, 0) : numero(l.volume || 0, 1) + ' div') + '</td>' +
-        (d.unico ? '<td><button type="button" class="mini" data-trade="' + d.linhas.indexOf(l) + '">Trade</button></td>' : '') +
+        '<td' + (poucos ? ' class="eco-poucos" title="Poucos anúncios: o preço pode estar errado."' : '') + '>' + liquidez + '</td>' +
+        acoes +
         '</tr>';
     }).join('');
+    const vazio = busca ? 'Nada com esse nome nas classes da economia.' : 'Nada nesta categoria.';
     box.innerHTML = rows.length
       ? '<table>' + head + body + '</table>' + (rows.length > 1000 ? '<p class="eco-nota">Mostrando 1000 de ' + rows.length + '. Use a busca.</p>' : '')
-      : '<p class="vazio">Nada com esse nome nesta categoria.</p>';
+      : '<p class="vazio">' + vazio + '</p>';
+    if (busca) pedirIcones(visiveis);
   }
 
   function listasAtuais() {
@@ -333,7 +385,7 @@
   }
   function desenharSinais() {
     const box = $('ecoSinais');
-    if (!box || !modoSinais()) return;
+    if (!box || modoBusca() || !modoSinais()) return;
     if (estado.carregando) {
       box.innerHTML = '<div class="sinal-esqueleto" aria-hidden="true">' + '<i></i>'.repeat(8) + '</div><p class="vazio">Lendo a economia da liga…</p>';
       return;
@@ -396,7 +448,9 @@
     for (const url of Object.keys(r.mapa)) {
       if (r.mapa[url]) { estado.icones[url] = r.mapa[url]; mudou = true; }
     }
-    if (mudou && modoSinais()) desenharSinais();
+    if (!mudou) return;
+    if (modoBusca() || !modoSinais()) desenharLista();
+    else desenharSinais();
   }
   async function carregarHistorico() {
     const item = itemEscolhido();
@@ -415,9 +469,20 @@
       if (meu !== estado.historicoPedido) return;
       estado.historico = { chave, ok: false };
     }
-    if (modoSinais()) desenharSinais();
+    if (!modoBusca() && modoSinais()) desenharSinais();
   }
 
+  function amostraBusca() {
+    return {
+      rates: { exalted: 320, chaos: 18 },
+      linhas: [
+        { id: 'divine', tipo: 'Currency', categoria: 'Moedas', unico: false, nome: 'Divine Orb', pt: 'Orbe Divino', base: '', valor: 1, volume: 420, anuncios: 0, spark: { change: 2.4, data: [0, 1, 2.4] } },
+        { id: 'chaos', tipo: 'Currency', categoria: 'Moedas', unico: false, nome: 'Chaos Orb', pt: 'Orbe do Caos', base: '', valor: 0.05, volume: 2100, anuncios: 0, spark: { change: -1.2, data: [0, -0.4, -1.2] } },
+        { id: 'svalinn', tipo: 'UniqueArmours', categoria: 'Armaduras únicas', unico: true, nome: 'Svalinn', pt: '', base: 'Knightly Round Shield', valor: 2, volume: 0, anuncios: 2997, nivel: 65, spark: { change: 12, data: [0, 4, 12] } },
+        { id: 'rune', tipo: 'Runes', categoria: 'Runas', unico: false, nome: 'Iron Rune', pt: 'Runa de Ferro', base: '', valor: 0.02, volume: 80, anuncios: 0, spark: { change: 3, data: [0, 1, 3] } }
+      ]
+    };
+  }
   function amostraTabela() {
     if (String(estado.tipo).startsWith('Unique')) {
       return {
@@ -465,7 +530,15 @@
     }
     const opcoes = estado.ligas.map(l => '<option' + (l === estado.liga ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
     $('ecoLiga').innerHTML = opcoes;
-    $('sinalLiga').innerHTML = opcoes;
+  }
+
+  async function prefetchBusca() {
+    if (estado.busca || !window.app || !window.app.buscaEconomia) return;
+    const liga = estado.liga;
+    try {
+      const r = await window.app.buscaEconomia(liga, false);
+      if (liga === estado.liga && r && r.ok && !estado.busca) estado.busca = r;
+    } catch (e) {}
   }
 
   async function carregar(forcar) {
@@ -473,12 +546,33 @@
     desenharNav();
     const meu = ++estado.pedido;
     estado.carregando = true;
+    estado.carga = modoBusca() ? 'busca' : modoSinais() ? 'sinais' : 'tabela';
     estado.erro = '';
-    if (modoSinais()) desenharSinais();
-    else desenharLista();
+    if (modoBusca() || !modoSinais()) desenharLista();
+    else desenharSinais();
     $('ecoNota').textContent = '';
     try {
-      if (modoSinais()) {
+      if (modoBusca()) {
+        if (!window.app || !window.app.buscaEconomia) {
+          estado.busca = amostraBusca();
+          $('ecoNota').textContent = 'Prévia da busca. No app, o nome é procurado em todas as classes do poe.ninja.';
+        } else if (!estado.busca || forcar) {
+          const r = await window.app.buscaEconomia(estado.liga, !!forcar);
+          if (meu !== estado.pedido) return;
+          if (!r || !r.ok) {
+            estado.busca = null;
+            estado.erro = (r && r.error) || 'Não consegui ler a economia agora.';
+          } else {
+            estado.busca = r;
+            const falhas = (r.falhas || []).filter(Boolean);
+            $('ecoNota').textContent = falhas.length
+              ? 'A busca olha todas as classes. Algumas não responderam: ' + falhas.join(', ') + '.'
+              : 'Digite o nome em português ou em inglês. A busca olha todas as classes.';
+          }
+        } else {
+          $('ecoNota').textContent = 'Digite o nome em português ou em inglês. A busca olha todas as classes.';
+        }
+      } else if (modoSinais()) {
         if (!window.app || !window.app.sinaisEconomia) {
           estado.sinais = amostraSinais();
           $('ecoNota').textContent = 'Prévia dos sinais. No app, a leitura usa os preços do poe.ninja.';
@@ -508,20 +602,22 @@
           estado.erro = (r && r.error) || 'Não consegui ler a economia agora.';
         } else {
           estado.dados = r;
-          $('ecoNota').textContent = 'Preços do poe.ninja. A busca acha o nome em inglês ou em português.';
+          $('ecoNota').textContent = 'Preços do poe.ninja. A busca de cima olha todas as classes.';
         }
       }
     } catch (e) {
       if (meu !== estado.pedido) return;
       estado.dados = null;
+      estado.busca = null;
       estado.sinais = null;
       estado.erro = 'Não consegui ler a economia agora.';
     }
     if (meu !== estado.pedido) return;
     estado.carregando = false;
     desenharNav();
-    if (modoSinais()) desenharSinais();
-    else desenharLista();
+    if (modoBusca() || !modoSinais()) desenharLista();
+    else desenharSinais();
+    if (!modoBusca()) prefetchBusca();
   }
 
   async function abrir() {

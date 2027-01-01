@@ -27,7 +27,9 @@ npm start
 
 ## Lançar uma versão
 
-Atualize a `version` no `package.json`, faça o commit e envie. Depois, `npm run publicar` gera o `.exe` neste computador e sobe o arquivo no release do GitHub. O GitHub Actions não faz mais o build.
+`npm run lancar` sobe a versão, faz o commit, envia o código, gera o `.exe` neste computador e publica o release no GitHub. Para escrever o texto do commit, use `npm run lancar -- "Publica o Workbench com a busca geral da economia."`
+
+Se a versão já estiver no `package.json` e o código já estiver no GitHub, `npm run publicar` só gera o `.exe` e sobe o release. O GitHub Actions não faz o build.
 
 ## Avisos
 
