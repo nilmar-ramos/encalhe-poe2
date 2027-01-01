@@ -939,6 +939,7 @@ function mostrarPreco() {
   janelaPreco = w;
   w.setMinimumSize(troca ? 420 : 760, troca ? 240 : 620);
   w.setAlwaysOnTop(true, 'screen-saver');
+  w.setIgnoreMouseEvents(true, { forward: true });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', e => e.preventDefault());
   w.on('closed', () => { if (janelaPreco === w) janelaPreco = null; });
@@ -1103,13 +1104,14 @@ async function consultarAnuncios(liga, consulta, emDivine) {
 }
 async function planoDoItem(item, texto) {
   const dados = await dadosTrade(item.idioma);
-  const mods = Preco.modsParaBusca(ItemCopia.modsDoTexto(texto), Preco.indiceStats(dados.stats));
+  const mods = Preco.modsParaBusca(ItemCopia.modsDoTexto(texto), Preco.indiceStats(dados.stats), item.classe);
   if (item.raridade === 'unico') mods.forEach(m => { m.ligado = false; });
+  const base = Preco.baseDoNome(item.base, dados.itens) || Preco.baseDoNome(item.nome, dados.itens) || item.base;
   return {
     idioma: item.idioma,
     raridade: item.raridade,
     nome: item.nome,
-    base: item.base,
+    base,
     classe: item.classe,
     nivel: item.nivel,
     corrompido: Preco.corrompidoDoTexto(texto),
@@ -1347,6 +1349,12 @@ ipcMain.on('preco-ajustar', (event, pedido) => {
   const compacta = !!(pedido && pedido.compacta);
   ajustarJanelaPreco(compacta, pedido && pedido.largura, pedido && pedido.altura);
 });
+ipcMain.on('preco-mouse', (event, dentro) => {
+  const w = janelaPreco;
+  if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
+  if (dentro) w.setIgnoreMouseEvents(false);
+  else w.setIgnoreMouseEvents(true, { forward: true });
+});
 ipcMain.handle('buscar-preco', async (event, escolha) => {
   if (!janelaPreco || janelaPreco.isDestroyed() || event.sender !== janelaPreco.webContents) return dadosPreco;
   if (!planoPreco) return dadosPreco;
@@ -1401,6 +1409,7 @@ const SCRIPT_COPIA = [
   '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
   '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);',
   '  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT lpPoint);',
+  '  [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);',
   '  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);',
   '  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);',
   '  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);',
@@ -1460,27 +1469,19 @@ const SCRIPT_COPIA = [
   '  if ($vkMod -gt 0 -and $vkMod -ne 0x11) { [EncalheTeclas]::keybd_event([byte]$vkMod, 0, 2, [UIntPtr]::Zero) }',
   '  return "OK"',
   '}',
-  '[Console]::WriteLine("PRONTO")',
-  '[Console]::Out.Flush()',
-  'while ($true) {',
-  '  $linha = [Console]::In.ReadLine()',
-  '  if ($null -eq $linha -or $linha -eq "SAIR") { break }',
-  '  if ($linha -match "^COPIAR(?:\\s+(\\d+))?(?:\\s+(\\d+))?$") {',
-  '    $vkExtra = 0',
-  '    $vkMod = 0',
-  '    if ($Matches[1]) { $vkExtra = [int]$Matches[1] }',
-  '    if ($Matches[2]) { $vkMod = [int]$Matches[2] }',
-  '    [Console]::WriteLine((Copiar-Peca $vkExtra $vkMod))',
-  '    [Console]::Out.Flush()',
-  '  } elseif ($linha -eq "FRENTE") {',
-  '    $frente = [EncalheTeclas]::GetForegroundWindow()',
-  '    $nome = if ($frente -ne [IntPtr]::Zero) { [EncalheTeclas]::NomeProcesso($frente) } else { "" }',
-  '    [Console]::WriteLine($(if ($nome -match "^PathOfExile") { "SIM" } else { "NAO" }))',
-  '    [Console]::Out.Flush()',
-  '  } elseif ($linha -match "^CHAT (SIMPLES|INICIO|FIM)$") {',
-  '    [Console]::WriteLine((Enviar-Chat $Matches[1]))',
-  '    [Console]::Out.Flush()',
+  'function Soltar-Dica() {',
+  '  $hwndJogo = [IntPtr]::Zero',
+  '  $proc = Get-Process | Where-Object { $_.ProcessName -match "^PathOfExile" -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1',
+  '  if ($proc) { $hwndJogo = $proc.MainWindowHandle }',
+  '  if ($hwndJogo -eq [IntPtr]::Zero) { return "JOGO_AUSENTE" }',
+  '  [EncalheTeclas]::Focar($hwndJogo)',
+  '  $pt = New-Object "EncalheTeclas+POINT"',
+  '  if ([EncalheTeclas]::GetCursorPos([ref]$pt)) {',
+  '    [void][EncalheTeclas]::SetCursorPos($pt.X + 1, $pt.Y)',
+  '    Start-Sleep -Milliseconds 30',
+  '    [void][EncalheTeclas]::SetCursorPos($pt.X, $pt.Y)',
   '  }',
+  '  return "OK"',
   '}',
   'function Tecla([int]$vk, [bool]$solta) {',
   '  $flag = 0',
@@ -1522,6 +1523,33 @@ const SCRIPT_COPIA = [
   '  }',
   '  Start-Sleep -Milliseconds 80',
   '  return "OK"',
+  '}',
+  '[Console]::WriteLine("PRONTO")',
+  '[Console]::Out.Flush()',
+  'while ($true) {',
+  '  $linha = [Console]::In.ReadLine()',
+  '  if ($null -eq $linha -or $linha -eq "SAIR") { break }',
+  '  if ($linha -match "^COPIAR(?:\\s+(\\d+))?(?:\\s+(\\d+))?$") {',
+  '    $vkExtra = 0',
+  '    $vkMod = 0',
+  '    if ($Matches[1]) { $vkExtra = [int]$Matches[1] }',
+  '    if ($Matches[2]) { $vkMod = [int]$Matches[2] }',
+  '    [Console]::WriteLine((Copiar-Peca $vkExtra $vkMod))',
+  '    [Console]::Out.Flush()',
+  '  } elseif ($linha -eq "FRENTE") {',
+  '    $frente = [EncalheTeclas]::GetForegroundWindow()',
+  '    $nome = if ($frente -ne [IntPtr]::Zero) { [EncalheTeclas]::NomeProcesso($frente) } else { "" }',
+  '    [Console]::WriteLine($(if ($nome -match "^PathOfExile") { "SIM" } else { "NAO" }))',
+  '    [Console]::Out.Flush()',
+  '  } elseif ($linha -match "^CHAT (SIMPLES|INICIO|FIM)$") {',
+  '    try { [Console]::WriteLine((Enviar-Chat $Matches[1])) }',
+  '    catch { [Console]::WriteLine("FALHOU") }',
+  '    [Console]::Out.Flush()',
+  '  } elseif ($linha -eq "SOLTAR") {',
+  '    try { [Console]::WriteLine((Soltar-Dica)) }',
+  '    catch { [Console]::WriteLine("FALHOU") }',
+  '    [Console]::Out.Flush()',
+  '  }',
   '}'
 ].join('\r\n');
 function arquivoScriptCopia() { return path.join(app.getPath('userData'), 'copiar-peca.ps1'); }
@@ -1632,7 +1660,10 @@ async function copiarItemSobMouse() {
       if (estado === 'JOGO_AUSENTE') return { ok: false, motivo: 'jogo' };
       if (estado === 'OK') {
         const texto = await esperarItemCopiado(700);
-        if (texto) return { ok: true, texto };
+        if (texto) {
+          try { await pedirAjudante('SOLTAR', 2000); } catch (e) { /* a dica do jogo pode ficar; a busca segue */ }
+          return { ok: true, texto };
+        }
       }
       await sleep(80);
     }

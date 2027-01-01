@@ -186,6 +186,12 @@
         nivelMin: usarNivel.checked ? Number(nivelMin.value) || null : null
       };
     }
+    function avisarMouse(dentro) {
+      if (window.preco && window.preco.mouse) window.preco.mouse(dentro);
+    }
+    const painel = document.getElementById('painel');
+    document.addEventListener('mousemove', e => avisarMouse(!!(painel && painel.contains(e.target))));
+    document.addEventListener('mouseleave', () => avisarMouse(false));
     function desenhar() {
       const d = dados || {};
       peca.textContent = d.titulo || 'Peça sob o mouse';

@@ -98,15 +98,24 @@
     return chaves;
   }
 
-  function acharStat(indice, mod) {
+  function ehReliquia(classe) {
+    return /relic|reliquia/.test(normalizar(classe));
+  }
+
+  function acharStat(indice, mod, classe) {
     const chaves = chavesDeBusca(mod && mod.texto);
     if (!chaves.length || !indice) return null;
     const preferido = tipoStat(mod && mod.tipo);
-    const ordem = [preferido, 'explicit', 'implicit', 'rune', 'enchant', 'fractured', 'desecrated', 'crafted'];
+    // Relíquia usa o grupo Sanctum. O mesmo texto de vida também existe em Explicit,
+    // e esse filtro não acha anúncio de relíquia.
+    const ordem = ehReliquia(classe)
+      ? ['sanctum', preferido, 'explicit', 'implicit', 'rune', 'enchant', 'fractured', 'desecrated', 'crafted']
+      : [preferido, 'explicit', 'implicit', 'rune', 'enchant', 'fractured', 'desecrated', 'crafted'];
     const vistos = new Set();
     for (const chave of chaves) {
       for (const tipo of ordem) {
-        if (!indice[tipo]) continue;
+        if (!indice[tipo] || vistos.has(tipo + '|' + chave)) continue;
+        vistos.add(tipo + '|' + chave);
         const hits = indice[tipo].get(chave);
         if (hits && hits.length) return hits[0];
       }
@@ -114,9 +123,9 @@
     return null;
   }
 
-  function modsParaBusca(mods, indice) {
+  function modsParaBusca(mods, indice, classe) {
     return (mods || []).map((mod, i) => {
-      const stat = acharStat(indice, mod);
+      const stat = acharStat(indice, mod, classe);
       const valor = valorDeBusca(mod && mod.texto);
       const nivel = ehModDeNivel(stat && stat.texto) || ehModDeNivel(mod && mod.texto);
       const faixaMin = mod && mod.faixaMin != null ? mod.faixaMin : null;
@@ -284,6 +293,37 @@
     return 'A busca apertada não achou anúncio. Afrouxei: ' + partes.join('; ') + '.';
   }
 
+  function tipoNoCatalogo(catalogo, nome) {
+    const alvo = normalizar(nome);
+    if (!alvo || !catalogo) return '';
+    for (const grupo of catalogo) {
+      for (const entrada of grupo.entries || []) {
+        if (entrada && entrada.type && normalizar(entrada.type) === alvo) return entrada.type;
+      }
+    }
+    return '';
+  }
+
+  // Item mágico vem com prefixo e sufixo no nome. A base é o tipo mais longo do catálogo que cabe nesse nome.
+  function baseDoNome(nome, catalogo) {
+    const exato = tipoNoCatalogo(catalogo, nome);
+    if (exato) return exato;
+    const alvo = normalizar(nome);
+    if (!alvo || !catalogo) return '';
+    let melhor = '';
+    let tamanho = 0;
+    for (const grupo of catalogo) {
+      for (const entrada of grupo.entries || []) {
+        const tipo = entrada && entrada.type;
+        const n = normalizar(tipo);
+        if (!n || n.length <= tamanho || !alvo.includes(n)) continue;
+        melhor = tipo;
+        tamanho = n.length;
+      }
+    }
+    return melhor;
+  }
+
   function acharNoCatalogo(catalogo, nome) {
     const alvo = normalizar(nome);
     if (!alvo || !catalogo) return null;
@@ -320,7 +360,7 @@
     normalizar, modelo, valorDeBusca, minimoComparavel, pilhaDoTexto, corrompidoDoTexto, ehTroca,
     indiceStats, acharStat, modsParaBusca, montarConsulta, urlDaBusca,
     escolhaCopiada, buscasAfrouxadas, textoDoAfrouxamento,
-    nomeIngles, acharNoCatalogo, hostDoIdioma, TROCAS
+    nomeIngles, acharNoCatalogo, baseDoNome, hostDoIdioma, TROCAS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.WorkbenchPreco = api;

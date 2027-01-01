@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('preco', {
   abrirSite: () => ipcRenderer.invoke('abrir-preco-site'),
   redimensionar: (largura, altura) => ipcRenderer.send('preco-redimensionar', largura, altura),
   ajustar: pedido => ipcRenderer.send('preco-ajustar', pedido || {}),
+  mouse: dentro => ipcRenderer.send('preco-mouse', !!dentro),
   aoAtualizar: callback => ipcRenderer.on('preco-atualizado', () => callback())
 });

@@ -23,15 +23,18 @@
   header .fechar { -webkit-app-region:no-drag; flex:none; position:relative; z-index:2; }
   #corpo { min-height:0; flex:1; display:flex; flex-direction:column; gap:10px; padding:10px 16px 16px; }
   #modsBloco, #poolBloco { min-height:0; display:flex; flex-direction:column; overflow:hidden; }
-  #modsBloco { flex:0 0 auto; max-height:30%; padding-bottom:8px; border-bottom:1px solid var(--linha); }
+  #modsBloco { flex:0 0 auto; max-height:52%; padding-bottom:8px; border-bottom:1px solid var(--linha); }
   #poolBloco { flex:1 1 auto; padding:0 4px; }
   #modsTitulo, #poolTitulo { margin:0 0 4px; font:700 15px/1.2 var(--titulo); color:var(--ouro); }
+  #modsTitulo { font-size:24px; color:var(--ouro-claro); }
   #modsAjuda, #poolAjuda { margin:0 0 8px; color:var(--fraco); font-size:13px; }
+  #modsAjuda { margin:2px 0 10px; color:var(--texto); font-size:18px; line-height:1.35; font-weight:700; }
   #mods { margin:0; padding:0 2px 0 0; list-style:none; min-height:0; overflow:auto; }
-  #mods li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; align-items:center; padding:7px 0; border-top:1px solid var(--linha); }
-  #mods b { font-weight:700; }
-  .tier { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px; }
+  #mods li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; align-items:center; padding:10px 0; border-top:1px solid var(--linha); }
+  #mods b { font-weight:700; font-size:17px; }
+  .tier { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; }
   .selo { padding:1px 7px; border:1px solid var(--borda); border-radius:999px; color:var(--ouro-claro); font-size:12px; font-weight:700; white-space:nowrap; }
+  .selo.qualidade { padding:3px 10px; border-width:2px; font-size:15px; line-height:1.2; }
   .selo.melhor { border-color:var(--ok); color:var(--ok); }
   .selo.baixo { border-color:var(--obs); color:var(--obs); }
   .selo.base { border-color:var(--borda-viva); color:var(--ouro-claro); }
@@ -179,7 +182,7 @@
       }
       const t = m.tier;
       const lado = m.lado === 'prefixo' ? '<span class="selo base">Prefixo</span>' : m.lado === 'sufixo' ? '<span class="selo base">Sufixo</span>' : '';
-      return '<li><b>' + escapar(m.texto) + '</b><div class="tier">' + lado + '<span class="selo' + classeSelo(t) + '">' +
+      return '<li><b>' + escapar(m.texto) + '</b><div class="tier">' + lado + '<span class="selo qualidade' + classeSelo(t) + '">' +
         escapar(textoSelo(t)) + '</span></div></li>';
     }
     function grupos() {
