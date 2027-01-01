@@ -158,7 +158,7 @@
 const $ = id => document.getElementById(id);
 const moedaPt = { exalted:'Exalted', chaos:'Chaos', divine:'Divine', regal:'Regal', alch:'Alchemy', alchemy:'Alchemy', vaal:'Vaal', aug:'Augmentation', transmute:'Transmutation', annul:'Annulment', mirror:'Mirror' };
 let itens = [], vendas = [], cotacao = null, cfg = { ignorados:[], baixados:{}, historico:{}, retirados:[], vendasVistas:{} }, focado = null, logado = false, cargas = 0, esperaTimer = 0, buscaFeita = false;
-let vendasQuando = 0, vendasLiga = '', vendasPedido = 0;
+let vendasQuando = 0, vendasLiga = '', vendasPedido = 0, vendasNovasChaves = [];
 function textoEspera(segundos) {
   const s = Math.max(0, Math.ceil(Number(segundos) || 0));
   const m = Math.floor(s / 60), r = s % 60;
@@ -294,20 +294,27 @@ function textoStatusLista(conta, total, truncado) {
 function normalizarTexto(valor) {
   return String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
-function vendaParecida(item) {
-  if (!item || !vendas.length) return null;
+function vendasParecidas(item) {
+  if (!item || !vendas.length) return [];
   const unico = item.frameType === 3 || item.raridade === 'Unique';
   const nome = normalizarTexto(item.nome);
   const base = normalizarTexto(item.base || item.tipo);
-  return vendas.find(v => unico ? normalizarTexto(v.nome) === nome : normalizarTexto(v.base || v.tipo) === base) || null;
+  return vendas.filter(v => unico ? normalizarTexto(v.nome) === nome : normalizarTexto(v.base || v.tipo) === base);
 }
 function textoVendaParecida(item) {
   const classe = avaliar(item).classe;
   if (classe !== 'observar' && classe !== 'baixar' && classe !== 'tirar') return '';
-  const venda = vendaParecida(item);
+  const parecidas = vendasParecidas(item);
+  const venda = parecidas[0];
   if (!venda) return '';
   const unico = item.frameType === 3 || item.raridade === 'Unique';
-  return '<div class="meta">' + (unico ? 'Nesta semana, este item vendeu por ' : 'Nesta semana, peça da mesma base vendeu por ') + escapar(precoTexto(venda)) + ' · ' + escapar(quandoVenda(venda.vendidoEm)) + '</div>';
+  const recente = escapar(precoTexto(venda)) + ' · ' + escapar(quandoVenda(venda.vendidoEm));
+  if (parecidas.length === 1) {
+    return '<div class="meta">' + (unico ? 'Nesta semana, este item vendeu por ' : 'Nesta semana, peça da mesma base vendeu por ') + recente + '</div>';
+  }
+  return '<div class="meta">' + (unico
+    ? 'Nesta semana, este item vendeu ' + parecidas.length + ' vezes. A mais recente saiu por '
+    : 'Nesta semana, ' + parecidas.length + ' peças da mesma base venderam. A mais recente saiu por ') + recente + '</div>';
 }
 function chaveVendas() {
   return (normalizarConta($('conta').value) || $('conta').value.trim()) + '|' + $('liga').value;
@@ -518,7 +525,10 @@ function desenharResumo() {
   const moedas = somasMoeda(lista).map(s =>
     '<span class="chip moeda ' + escapar(s.moeda) + '"><b>' + fmt(s.total) + '</b><span>' + escapar(moedaPt[s.moeda] || s.moeda) + '</span></span>'
   ).join('');
+  const convertidas = lista.map(precoEx);
+  const somaEx = convertidas.every(v => v != null) ? convertidas.reduce((s, v) => s + v, 0) : null;
   $('resumo').innerHTML = '<span class="chip total"><b>' + lista.length + '</b><span>anúncios</span></span>' +
+    (somaEx != null ? '<span class="chip total"><b>' + fmt(somaEx) + '</b><span>Exalted no total</span></span>' : '<span class="chip total"><b>—</b><span>Total incompleto</span></span>') +
     moedas +
     '<span class="chip baixar"><b>' + baixar + '</b><span>para baixar</span></span>' +
     '<span class="chip tirar"><b>' + tirar + '</b><span>para baixar forte ou tirar</span></span>';
@@ -622,12 +632,14 @@ function desenharVendidos(estado, mensagem) {
   const somaEx = convertidas.every(v => v != null) ? convertidas.reduce((s, v) => s + v, 0) : null;
   resumo.innerHTML = '<span class="chip total"><b>' + lista.length + '</b><span>' + (lista.length === 1 ? 'venda' : 'vendas') + '</span></span>' +
     (somaEx != null ? '<span class="chip total"><b>' + fmt(somaEx) + '</b><span>Exalted no total</span></span>' : '<span class="chip total"><b>—</b><span>Total incompleto</span></span>') + moedas;
-  $('vendidos').innerHTML = '<table><thead><tr><th>Item</th><th>Vendeu por</th><th>Quando</th></tr></thead><tbody>' + lista.map(i =>
-    '<tr data-foco="' + escapar(i.chave) + '"><td class="item">' + (i.icone ? '<img src="' + escapar(i.icone) + '" alt="">' : '<span class="sem-imagem"></span>') +
-      '<span class="bloco"><span class="nome ' + classeRaridade(i) + '">' + escapar(i.nome) + '</span>' +
+  $('vendidos').innerHTML = '<table><thead><tr><th>Item</th><th>Vendeu por</th><th>Quando</th></tr></thead><tbody>' + lista.map(i => {
+    const nova = vendasNovasChaves.includes(i.chave);
+    return '<tr class="' + (nova ? 'nova' : '') + '" data-foco="' + escapar(i.chave) + '"><td class="item">' + (i.icone ? '<img src="' + escapar(i.icone) + '" alt="">' : '<span class="sem-imagem"></span>') +
+      '<span class="bloco"><span class="nome ' + classeRaridade(i) + '">' + escapar(i.nome) + (nova ? ' <span class="selo nova">Nova</span>' : '') + '</span>' +
       '<span class="venda">Vendeu por <b>' + escapar(precoTexto(i)) + '</b></span>' +
       (i.base && i.base !== i.nome ? '<span class="dica">' + escapar(i.base) + '</span>' : '') + '</span></td>' +
-    '<td class="preco">' + escapar(precoTexto(i)) + '</td><td class="idade">' + escapar(quandoVenda(i.vendidoEm)) + '</td></tr>').join('') + '</tbody></table>';
+    '<td class="preco">' + escapar(precoTexto(i)) + '</td><td class="idade">' + escapar(quandoVenda(i.vendidoEm)) + '</td></tr>';
+  }).join('') + '</tbody></table>';
 }
 async function carregarHistorico(forcar) {
   if (!window.app || !window.app.historicoVendas) {
@@ -636,6 +648,8 @@ async function carregarHistorico(forcar) {
   }
   if (!logado) {
     vendas = [];
+    vendasNovasChaves = [];
+    mostrarVendasNovas([]);
     desenharVendidos('vazio', 'Entre com a conta oficial para ver o histórico de vendas.');
     return;
   }
@@ -657,7 +671,16 @@ async function carregarHistorico(forcar) {
     vendasLiga = liga;
     vendasQuando = r.quando || Date.now();
     vendas = (r.itens || []).map(i => Object.assign({}, i, { chave: i.id + '|' + i.vendidoEm }));
-    mostrarVendasNovas(registrarVendasVistas());
+    const novas = registrarVendasVistas();
+    if (novas.length) {
+      vendasNovasChaves = novas.map(v => v.chave);
+      mostrarVendasNovas(novas);
+    } else if (r.recente) {
+      vendasNovasChaves = vendasNovasChaves.filter(chave => vendas.some(v => v.chave === chave));
+    } else {
+      vendasNovasChaves = [];
+      mostrarVendasNovas([]);
+    }
     desenharVendidos(vendas.length ? 'lista' : 'vazio', 'Nenhuma venda nos últimos 7 dias.');
     if (buscaFeita && itens.length) desenharLista();
   } catch (e) {
@@ -985,7 +1008,7 @@ $('avisoVendas').addEventListener('click', e => {
   } catch (e) {}
   finally { carregando(false); }
 })();
-$('liga').addEventListener('change', () => { salvarCfg(); atualizarRodape(); vendas = []; vendasLiga = ''; if (document.body.dataset.vista === 'vendidos') carregarHistorico(false); });
+$('liga').addEventListener('change', () => { salvarCfg(); atualizarRodape(); vendas = []; vendasLiga = ''; vendasNovasChaves = []; mostrarVendasNovas([]); if (document.body.dataset.vista === 'vendidos') carregarHistorico(false); });
 $('entrar').addEventListener('click', async () => {
   $('status').className = '';
   $('status').textContent = '';
@@ -1015,7 +1038,7 @@ $('sair').addEventListener('click', async () => {
   await window.app.sairDaConta();
   pararEspera();
   logado = false;
-  cfg = { ignorados:[], baixados:{}, historico:{}, retirados:[], vendasVistas:{} }; itens = []; vendas = []; vendasLiga = ''; focado = null; buscaFeita = false; horaBusca = 0; desenharVendidos('vazio', 'Entre com a conta oficial para ver o histórico de vendas.');
+  cfg = { ignorados:[], baixados:{}, historico:{}, retirados:[], vendasVistas:{} }; itens = []; vendas = []; vendasLiga = ''; vendasNovasChaves = []; focado = null; buscaFeita = false; horaBusca = 0; desenharVendidos('vazio', 'Entre com a conta oficial para ver o histórico de vendas.');
   $('conta').value = ''; $('resumo').innerHTML = ''; $('retirados').innerHTML = ''; mostrarVendasNovas([]);
   mostrarFiltros(false);
   fecharCard();

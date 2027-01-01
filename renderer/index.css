@@ -152,6 +152,8 @@ tr.mantido td { background:#1b1d2d; }
 .selo.baixar { color:var(--bx); background:#352010; border-color:#93592c; }
 .selo.tirar { color:var(--tirar); background:#391818; border-color:#96463f; }
 .selo.feito { color:var(--feito); background:#1c2338; border-color:#52658f; }
+.selo.nova { margin-left:6px; padding:1px 8px; color:#ffe6b3; background:#3a2414; border-color:#9a7434; font-size:13px; vertical-align:middle; }
+#vendidos tr.nova td { background:#2a1c16; }
 .vazio { max-width:62ch; padding:18px 2px; color:var(--fraco); }
 #vendidos td.item { cursor:pointer; }
 #vendidos td.item .bloco { max-width:min(560px, 48vw); }
