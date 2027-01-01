@@ -402,7 +402,7 @@ function posicionarEntrada() {
   document.body.classList.toggle('entrada-centro', noCentro);
   $('painelEntrada').classList.toggle('oculto', !noCentro);
   const outra = vista === 'craft' || vista === 'preco' || vista === 'economia' || vista === 'filtro' || vista === 'config';
-  $('atualizar').hidden = noCentro || outra || (!buscaFeita && vista !== 'vendidos');
+  $('atualizar').hidden = noCentro || outra || vista === 'anuncios' || (!buscaFeita && vista !== 'vendidos');
   $('lista').classList.toggle('oculto', noCentro);
   document.querySelector('.linha-status').classList.toggle('oculto', outra || !listaVisivel);
   $('retirados').classList.toggle('oculto', outra);
@@ -666,16 +666,16 @@ async function carregarHistorico(forcar) {
   const meu = ++vendasPedido;
   if (!vendas.length || vendasLiga !== liga) desenharVendidos('vazio', 'Lendo o histórico de vendas.');
   try {
-    if (!cotacao && window.app.cotacao) {
-      const c = await window.app.cotacao(liga);
-      if (meu !== vendasPedido) return;
-      cotacao = c && c.ok ? c : null;
-    }
     const r = await window.app.historicoVendas(liga, !!forcar);
     if (meu !== vendasPedido) return;
     if (!r || !r.ok) {
       if (!vendas.length || vendasLiga !== liga) desenharVendidos('vazio', (r && r.error) || 'Não consegui ler o histórico de vendas.');
       return;
+    }
+    if (!cotacao && window.app.cotacao) {
+      const c = await window.app.cotacao(liga);
+      if (meu !== vendasPedido) return;
+      cotacao = c && c.ok ? c : null;
     }
     vendasLiga = liga;
     vendasQuando = r.quando || Date.now();
@@ -724,7 +724,7 @@ function avisarParados(lista) {
     }))
   });
 }
-async function buscar(forcar) {
+async function buscar() {
   if (buscando) return;
   const conta = normalizarConta($('conta').value) || $('conta').value.trim(), liga = $('liga').value;
   if (normalizarConta(conta)) $('conta').value = normalizarConta(conta);
@@ -743,15 +743,15 @@ async function buscar(forcar) {
   carregando(true);
   const minha = sessaoBusca;
   try {
-    const [r, c] = await Promise.all([window.app.buscarAnuncios(conta, liga, !!forcar), window.app.cotacao(liga)]);
+    const [r, c] = await Promise.all([window.app.buscarAnuncios(conta, liga), window.app.cotacao(liga)]);
     if (minha !== sessaoBusca) return;
     cotacao = c && c.ok ? c : null;
     if (!r.ok) {
       if (r.esperar || /limitou as consultas/.test(r.error || '')) mostrarLimite(r.esperar);
-      else { $('status').className = 'erro'; $('status').textContent = (r.error || 'Não consegui ler os anúncios.') + (r.reserva ? '' : ' Depois clique em “' + botaoBusca() + '” para tentar de novo.'); }
+      else { $('status').className = 'erro'; $('status').textContent = (r.error || 'Não consegui ler os anúncios.') + ' Depois clique em “' + botaoBusca() + '” para tentar de novo.'; }
       return;
     }
-    itens = r.itens; buscaFeita = true; horaBusca = Date.now();
+    itens = r.itens; buscaFeita = true; horaBusca = r.quando || Date.now();
     atualizarRodape();
     limparRetirados();
     const lista = naLista();
@@ -773,7 +773,7 @@ async function buscar(forcar) {
       return;
     }
     textoStatusLista(conta, r.total, r.truncado);
-    if (r.recente) $('status').textContent += ' Lista da leitura de há pouco.';
+    if (r.recente) $('status').textContent += ' Lista da abertura do app.';
     desenharResumo(); desenharLista(); posicionarEntrada();
     avisarParados(paradosAgora());
   } catch (e) {
@@ -965,7 +965,7 @@ function atualizarEntrada() {
   $('buscar').classList.toggle('principal', temNome || logado);
   $('sair').classList.toggle('oculto', !temNome && !logado);
   $('notaLogin').textContent = logado
-    ? 'Conta conectada. Aperte F8 no item para ver o preço. Os anúncios entram quando você pedir.'
+    ? 'Conta conectada. Os anúncios são lidos ao abrir o app. Depois a lista fica guardada.'
     : temNome
       ? 'Com o login oficial, o trade libera a busca dos seus anúncios.'
       : 'O trade pede o login da conta oficial para ver seus anúncios.';
@@ -975,7 +975,6 @@ function atualizarEntrada() {
 $('buscar').addEventListener('click', () => buscar());
 $('atualizar').addEventListener('click', () => {
   if (document.body.dataset.vista === 'vendidos') carregarHistorico(true);
-  else buscar(true);
 });
 function recolherBarra(sim) {
   document.body.classList.toggle('recolhida', sim);
@@ -1015,11 +1014,12 @@ $('avisoVendas').addEventListener('click', e => {
       logado = true;
       $('conta').value = sessao.conta;
       atualizarEntrada();
+      await buscar();
     }
   } catch (e) {}
   finally { carregando(false); }
 })();
-$('liga').addEventListener('change', () => { salvarCfg(); atualizarRodape(); vendas = []; vendasLiga = ''; vendasNovasChaves = []; mostrarVendasNovas([]); if (document.body.dataset.vista === 'vendidos') carregarHistorico(false); });
+$('liga').addEventListener('change', () => { salvarCfg(); atualizarRodape(); vendas = []; vendasLiga = ''; vendasNovasChaves = []; mostrarVendasNovas([]); if ($('conta').value.trim()) buscar(); if (document.body.dataset.vista === 'vendidos') carregarHistorico(false); });
 $('entrar').addEventListener('click', async () => {
   $('status').className = '';
   $('status').textContent = '';
@@ -1042,6 +1042,7 @@ window.app.aoDetectarConta(conta => {
   atualizarEntrada();
   $('status').className = '';
   $('status').textContent = '';
+  buscar();
 });
 $('sair').addEventListener('click', async () => {
   sessaoBusca++;

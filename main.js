@@ -161,21 +161,34 @@ function soltarVezTrade() {
   bombearTrade();
 }
 
+function comPrazo(promessa, ms, aoEstourar) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (aoEstourar) aoEstourar();
+      reject(new Error('prazo'));
+    }, ms);
+    promessa.then(valor => { clearTimeout(timer); resolve(valor); }, erro => { clearTimeout(timer); reject(erro); });
+  });
+}
 async function requestJsonDireto(url, options = {}) {
   const ses = /^https:\/\/(?:www\.|br\.)?pathofexile\.com\//.test(url) ? await sessaoTrade() : null;
   if (ses) {
     const origem = /^https:\/\/br\.pathofexile\.com\//.test(url) ? 'https://br.pathofexile.com/' : 'https://www.pathofexile.com/';
     const headers = { Accept: 'application/json', Referer: origem };
     if (options.body) headers['Content-Type'] = 'application/json';
-    const res = await ses.fetch(url, {
-      method: options.method || 'GET',
-      headers,
-      body: options.body ? JSON.stringify(options.body) : undefined
-    });
-    const data = await res.text();
-    let json = null;
-    try { json = JSON.parse(data); } catch (e) { /* página HTML = bloqueio */ }
-    return { status: res.status, json, headers: cabecalhosObjeto(res.headers) };
+    const ctrl = new AbortController();
+    return comPrazo((async () => {
+      const res = await ses.fetch(url, {
+        method: options.method || 'GET',
+        headers,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        signal: ctrl.signal
+      });
+      const data = await res.text();
+      let json = null;
+      try { json = JSON.parse(data); } catch (e) { /* página HTML = bloqueio */ }
+      return { status: res.status, json, headers: cabecalhosObjeto(res.headers) };
+    })(), 20000, () => ctrl.abort());
   }
   return new Promise((resolve, reject) => {
     const req = net.request({ method: options.method || 'GET', url });
@@ -184,15 +197,32 @@ async function requestJsonDireto(url, options = {}) {
     let body = null;
     if (options.body) { body = JSON.stringify(options.body); req.setHeader('Content-Type', 'application/json'); }
     let data = '';
+    let terminou = false;
+    const timer = setTimeout(() => {
+      if (terminou) return;
+      terminou = true;
+      try { req.abort(); } catch (e) { /* já fechou */ }
+      reject(new Error('prazo'));
+    }, 20000);
+    const falhar = erro => {
+      if (terminou) return;
+      terminou = true;
+      clearTimeout(timer);
+      reject(erro);
+    };
     req.on('response', res => {
       res.on('data', chunk => { data += chunk; });
       res.on('end', () => {
+        if (terminou) return;
+        terminou = true;
+        clearTimeout(timer);
         let json = null;
         try { json = JSON.parse(data); } catch (e) { /* página HTML = bloqueio */ }
         resolve({ status: res.statusCode, json, headers: res.headers });
       });
+      res.on('error', falhar);
     });
-    req.on('error', reject);
+    req.on('error', falhar);
     if (body) req.write(body);
     req.end();
   });
@@ -208,13 +238,7 @@ async function requestJson(url, options = {}) {
   try {
     for (let i = 0; i < 8; i++) {
       const passo = ritmoTrade.decidir(familia, prioridade);
-      if (passo.acao === 'reservar') {
-        return { status: 429, json: null, headers: {}, limitadoLocal: true, reservaPreco: true };
-      }
       if (passo.acao === 'esperar' && passo.ms > 0) {
-        if (prioridade !== 'preco' && passo.ms > 12000) {
-          return { status: 429, json: null, headers: {}, limitadoLocal: true, reservaPreco: true };
-        }
         await sleep(Math.min(passo.ms, 20000));
         continue;
       }
@@ -254,6 +278,16 @@ function falhaLimiteTrade(segundos) {
   const resto = Math.max(0, Math.ceil(Number(segundos) || 0));
   return { ok: false, error: mensagemLimiteTrade(resto), esperar: resto };
 }
+function mensagemLimiteHistorico(segundos) {
+  const n = Math.max(0, Math.ceil(Number(segundos) || 0));
+  const fim = ' O histórico do site usa a mesma leitura da conta e também espera esse tempo.';
+  if (!n) return 'O trade limitou o histórico. Espere um pouco e abra de novo.' + fim;
+  if (n < 60) return 'O trade limitou o histórico. Espere ' + n + (n === 1 ? ' segundo' : ' segundos') + '.' + fim;
+  const min = Math.floor(n / 60);
+  const resto = n % 60;
+  const tempo = min + (min === 1 ? ' minuto' : ' minutos') + (resto ? ' e ' + resto + (resto === 1 ? ' segundo' : ' segundos') : '');
+  return 'O trade limitou o histórico. Espere ' + tempo + '.' + fim;
+}
 
 function valorCabecalho(headers, nome) {
   if (!headers) return '';
@@ -276,14 +310,6 @@ function consultaComplexa(res) {
   return res && res.status === 400 && /too complex|Logging in will increase/i.test(String(msg || ''));
 }
 async function falhaTrade(res) {
-  if (res && res.reservaPreco) {
-    return {
-      ok: false,
-      esperar: 0,
-      reserva: true,
-      error: 'A cota do trade agora fica para o preço. Tente de novo daqui a pouco. Pode abrir o trade no navegador.'
-    };
-  }
   if (consultaComplexa(res)) {
     const logado = !!(await sessaoTrade());
     return {
@@ -302,14 +328,13 @@ async function falhaTrade(res) {
 }
 
 const cacheLoja = { chave: '', quando: 0, resultado: null };
-const CACHE_LOJA_MS = 3 * 60 * 1000;
-ipcMain.handle('buscar-anuncios', async (event, conta, liga, forcar) => {
+ipcMain.handle('buscar-anuncios', async (event, conta, liga) => {
   conta = normalizarConta(conta);
   liga = String(liga || 'Conquerors of Wraeclast').trim();
   if (!conta) return { ok: false, error: 'Entre com sua conta ou digite o nome, exemplo: Nome#1234' };
   const cfg = lerConfig(); cfg.conta = conta; cfg.liga = liga; salvarConfig(cfg);
   const chaveLoja = conta + '|' + liga;
-  if (!forcar && cacheLoja.resultado && cacheLoja.chave === chaveLoja && Date.now() - cacheLoja.quando < CACHE_LOJA_MS) {
+  if (cacheLoja.resultado && cacheLoja.chave === chaveLoja) {
     return Object.assign({}, cacheLoja.resultado, { recente: true, quando: cacheLoja.quando });
   }
   try {
@@ -430,7 +455,9 @@ ipcMain.handle('historico-vendas', async (_event, liga, forcar) => {
     if (r.status === 401 || r.status === 403) return { ok: false, error: 'O trade pediu o login da conta oficial para mostrar o histórico. Entre de novo e tente outra vez.' };
     if (r.status === 429 || consultaComplexa(r)) {
       if (cacheVendas.liga === liga && cacheVendas.itens.length) return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
-      return await falhaTrade(r);
+      const falha = await falhaTrade(r);
+      if (falha.esperar) falha.error = mensagemLimiteHistorico(falha.esperar);
+      return falha;
     }
     if (r.status !== 200 || !r.json || !Array.isArray(r.json.result)) {
       return { ok: false, error: r.status === 200 ? 'O histórico de vendas veio vazio ou ilegível. Tente de novo daqui a pouco.' : erroAmigavel(r.status) };
@@ -444,7 +471,7 @@ ipcMain.handle('historico-vendas', async (_event, liga, forcar) => {
     return { ok: true, itens, quando: cacheVendas.quando, recente: false };
   } catch (e) {
     if (cacheVendas.liga === liga && cacheVendas.itens.length) return { ok: true, itens: cacheVendas.itens, quando: cacheVendas.quando, recente: true };
-    return { ok: false, error: 'Falha de conexão com o site do trade. Confira a internet e tente de novo.' };
+    return { ok: false, error: e && e.message === 'prazo' ? 'O histórico demorou demais para responder. Clique em Atualizar.' : 'Falha de conexão com o site do trade. Confira a internet e tente de novo.' };
   }
 });
 
@@ -2385,6 +2412,9 @@ ipcMain.handle('abrir-poe2db-anuncio', async (_event, item) => {
 
 ipcMain.handle('sair-da-conta', async () => {
   // Apaga o nome salvo e a sessão de login guardada no app.
+  cacheLoja.chave = '';
+  cacheLoja.quando = 0;
+  cacheLoja.resultado = null;
   salvarConfig({});
   fecharAviso();
   fecharGuia();

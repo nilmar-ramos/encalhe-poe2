@@ -1,5 +1,5 @@
 // Ritmo das consultas do trade. A cota vem nos cabeçalhos da resposta.
-// A busca de preço passa na frente e fica com uma reserva da cota.
+// O preço passa na frente da fila. Anúncios, histórico e comparação esperam a vez.
 
 const PADRAO = {
   search: [{ max: 4, janela: 10 }, { max: 10, janela: 60 }],
@@ -7,8 +7,6 @@ const PADRAO = {
   history: [{ max: 2, janela: 10 }, { max: 6, janela: 60 }],
   dados: [{ max: 6, janela: 10 }]
 };
-
-const RESERVA_PRECO = { search: 2, fetch: 2, history: 0, dados: 0 };
 
 function cabecalho(headers, nome) {
   if (!headers) return '';
@@ -45,6 +43,8 @@ function criarRitmo(agoraFn) {
       politicas.set(nome, {
         regras: (PADRAO[familia] || PADRAO.dados).map(r => ({ max: r.max, janela: r.janela })),
         marcas: [],
+        estado: new Map(),
+        estadoQuando: 0,
         bloqueadoAte: 0
       });
     }
@@ -58,7 +58,11 @@ function criarRitmo(agoraFn) {
 
   function hitsNaJanela(pol, janela, t) {
     const ms = janela * 1000;
-    return pol.marcas.filter(marca => t - marca < ms).length;
+    let hits = pol.marcas.filter(marca => t - marca < ms).length;
+    if (pol.estadoQuando && t - pol.estadoQuando < ms && pol.estado.has(janela)) {
+      hits = Math.max(hits, pol.estado.get(janela));
+    }
+    return hits;
   }
 
   function registrar(familia, headers, status) {
@@ -77,16 +81,19 @@ function criarRitmo(agoraFn) {
     if (regras.length) pol.regras = regras;
 
     const t = agora();
-    let hitsServidor = 0;
+    const estado = new Map();
     let pena = 0;
     nomes.forEach(nome => {
       lerTrios(cabecalho(headers, 'x-rate-limit-' + nome.toLowerCase() + '-state')).forEach(s => {
-        hitsServidor = Math.max(hitsServidor, s.max);
+        estado.set(s.janela, Math.max(estado.get(s.janela) || 0, s.max));
         pena = Math.max(pena, s.pena);
       });
     });
+    if (estado.size) {
+      pol.estado = estado;
+      pol.estadoQuando = t;
+    }
     limpar(pol, t);
-    while (pol.marcas.length < hitsServidor) pol.marcas.push(t);
     if (status === 429 || pena > 0) {
       const retry = Number(cabecalho(headers, 'retry-after'));
       const espera = Math.max(pena, Number.isFinite(retry) ? retry : 0, 1);
@@ -100,18 +107,15 @@ function criarRitmo(agoraFn) {
     const t = agora();
     if (pol.bloqueadoAte > t) return { acao: 'esperar', ms: pol.bloqueadoAte - t };
     limpar(pol, t);
-    const reserva = prioridade === 'preco' ? 0 : (RESERVA_PRECO[familia] || 0);
     let espera = 0;
     for (const regra of pol.regras) {
       const hits = hitsNaJanela(pol, regra.janela, t);
-      const teto = Math.max(1, regra.max - reserva);
-      if (hits < teto) continue;
+      if (hits < regra.max) continue;
       const marcas = pol.marcas.filter(marca => t - marca < regra.janela * 1000).sort((a, b) => a - b);
       const libera = (marcas[0] || t) + regra.janela * 1000 - t + 40;
       espera = Math.max(espera, libera);
     }
     if (espera <= 0) return { acao: 'seguir', ms: 0 };
-    if (prioridade !== 'preco' && espera > 12000) return { acao: 'reservar', ms: espera };
     return { acao: 'esperar', ms: espera };
   }
 
