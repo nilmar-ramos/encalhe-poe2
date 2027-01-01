@@ -121,21 +121,98 @@
     return mapa;
   }
 
+  function numerosDoTexto(texto) {
+    return (String(texto || '').match(/\d+(?:[.,]\d+)?/g) || []).map(n => parseFloat(n.replace(',', '.')));
+  }
+
+  function intervalos(desc) {
+    const texto = String(desc || '');
+    const saida = [];
+    const re = /\((\d+(?:[.,]\d+)?)\s*[—–-]\s*(\d+(?:[.,]\d+)?)\)/g;
+    let m;
+    while ((m = re.exec(texto))) {
+      saida.push({ min: parseFloat(m[1].replace(',', '.')), max: parseFloat(m[2].replace(',', '.')) });
+    }
+    if (saida.length) return saida;
+    const n = valorDoTexto(texto);
+    return n == null ? [] : [{ min: n, max: n }];
+  }
+
+  function clausulas(texto) {
+    return String(texto || '').split(/\s*\/\s*/).map(s => s.trim()).filter(Boolean).length || 1;
+  }
+
+  function numeroCabe(n, faixa) {
+    const baixo = Math.min(faixa.min, faixa.max);
+    const alto = Math.max(faixa.min, faixa.max);
+    return n >= baixo && n <= alto;
+  }
+
+  function numerosCabem(consulta, desc) {
+    const nums = numerosDoTexto(consulta);
+    if (!nums.length) return true;
+    const faixas = intervalos(desc);
+    if (!faixas.length) return true;
+    if (nums.length === faixas.length) return nums.every((n, i) => numeroCabe(n, faixas[i]));
+    return nums.every(n => faixas.some(f => numeroCabe(n, f)));
+  }
+
   function casar(texto, mods) {
     const alvo = tokens(texto);
     if (!alvo.length || !mods || !mods.length) return null;
     let melhor = null;
     familias(mods).forEach(lista => {
-      const palavras = new Set(tokens(lista[0].desc));
+      const desc = lista[0] && lista[0].desc;
+      const palavras = new Set(tokens(desc));
       const juntos = alvo.filter(w => palavras.has(w));
       if (juntos.length < 2 && !(juntos.length === 1 && alvo.length <= 2)) return;
-      const nota = juntos.length / alvo.length;
-      if (nota < 0.45) return;
+      const cobre = juntos.length / alvo.length;
+      if (cobre < 0.45) return;
+      const mesmas = clausulas(texto) === clausulas(desc) ? 1 : 0;
+      const cabe = lista.some(f => numerosCabem(texto, f.desc)) ? 1 : 0;
+      const nota = mesmas * 4 + cabe * 2 + cobre;
       if (!melhor || nota > melhor.nota || (nota === melhor.nota && juntos.length > melhor.juntos)) {
         melhor = { nota, juntos: juntos.length, lista };
       }
     });
     return melhor;
+  }
+
+  function faixaDaConsulta(fam, consulta) {
+    const nums = numerosDoTexto(consulta);
+    if (!fam || !nums.length) return null;
+    const palavras = tokens(consulta);
+    return (fam.faixas || []).find(f => {
+      const desc = f && f.desc;
+      if (palavras.length) {
+        const set = new Set(tokens(desc));
+        if (!palavras.every(w => set.has(w))) return false;
+        if (clausulas(consulta) !== clausulas(desc)) return false;
+      }
+      return numerosCabem(consulta, desc);
+    }) || null;
+  }
+
+  function familiaBate(fam, consulta) {
+    const q = normalizar(consulta);
+    if (!q) return true;
+    if (!fam) return false;
+    const textos = [fam.nome, fam.afixo].concat((fam.faixas || []).map(f => f && f.desc));
+    if (textos.some(t => normalizar(t).indexOf(q) >= 0)) return true;
+    const palavras = tokens(consulta);
+    const nums = numerosDoTexto(consulta);
+    if (!palavras.length && !nums.length) return false;
+    return (fam.faixas || []).some(f => {
+      const desc = f && f.desc;
+      if (palavras.length) {
+        const set = new Set(tokens(desc));
+        if (!palavras.every(w => set.has(w))) return false;
+        if (clausulas(consulta) !== clausulas(desc)) return false;
+      } else if (!nums.length) {
+        return false;
+      }
+      return numerosCabem(consulta, desc);
+    });
   }
 
   function faixasUnicas(lista) {
@@ -348,7 +425,7 @@
     if (normal) grupos.push(normal);
 
     const extras = [
-      ['desecrated', 'Profanados', 'Estes entram quando a peça é profanada.'],
+      ['desecrated', 'Profanados', 'Estes só entram pela profanação. No Poço das Almas, as 3 opções também podem ser prefixos ou sufixos normais do mesmo lado.'],
       ['bloodmark', 'Marcas de sangue', 'Estes entram com a marca de sangue.'],
       ['essence', 'Essências', 'Cada linha é o que aquela essência coloca na peça.'],
       ['perfect_essence', 'Essências perfeitas', 'Cada linha é o que aquela essência perfeita ou liga coloca na peça.'],
@@ -569,7 +646,191 @@
     return ((pool.grupos || []).some(g => familiasDoGrupo(g).length));
   }
 
-  const api = { PECAS, pecaPorId, pecaDoItem, urlDaPeca, parsePagina, consultar, consultarNoPool, ranquear, valorDoTexto, normalizar, poolDaPagina, faixasDoPool, marcarPool, poolTemConteudo };
+  function opcoesDoPoco(texto, pool) {
+    const linhas = String(texto || '').split(/\r?\n/).map(l => {
+      const limpa = l.replace(/\s+/g, ' ').trim()
+        .replace(/(aumentad[oa]s?\s+em\s+)(\d{1,3})96\b/ig, '$1$2%');
+      const critico = /[A-ZÁÉÍÓÚ]{3,}/.test(limpa) ? 'CRÍTICO' : 'crítico';
+      return limpa.replace(/cr[iíì]t[iíìl]c[oó]/gi, critico);
+    }).filter(Boolean)
+      .filter(l => !/^(?:o\s+)?(?:confirmar|confirm|po[cç]o das almas|well of souls|manter sem revelar|keep unrevealed)$/i.test(l));
+    const juntas = [];
+    linhas.forEach(linha => {
+      const anterior = juntas[juntas.length - 1];
+      if (anterior && !/\d/.test(anterior) && /[A-Za-zÀ-ÿ]{3,}/.test(anterior) && /^[+\-]?\d+(?:[.,]\d+)?\s*%?$/.test(linha)) {
+        juntas[juntas.length - 1] = anterior + ' ' + linha;
+        return;
+      }
+      juntas.push(linha);
+    });
+    const saida = [];
+    juntas.forEach(linha => {
+      const anterior = saida[saida.length - 1];
+      const candidato = anterior && /^\+/.test(linha) && /aumentad/i.test(anterior) && anterior.indexOf(' / ') < 0;
+      if (candidato) {
+        const junto = anterior + ' / ' + linha;
+        const anteriorCompleto = pool && avaliarOpcaoDoPoco(anterior, pool).achou;
+        const juntoBate = pool && avaliarOpcaoDoPoco(junto, pool).achou;
+        if (!anteriorCompleto && (juntoBate || !pool)) {
+          saida[saida.length - 1] = junto;
+          return;
+        }
+      }
+      saida.push(linha);
+    });
+    return saida;
+  }
+
+  function melhorNoGrupo(texto, grupo) {
+    if (!grupo) return null;
+    let melhor = null;
+    [['prefixo', grupo.prefixos], ['sufixo', grupo.sufixos]].forEach(par => {
+      (par[1] || []).forEach(fam => {
+        if (!familiaBate(fam, texto)) return;
+        const faixa = faixaDaConsulta(fam, texto);
+        const nota = faixa ? 2 : 1;
+        if (!melhor || nota > melhor.nota) melhor = { nota, lado: par[0], fam, faixa };
+      });
+    });
+    if (!melhor && grupo.modo === 'lista') {
+      (grupo.familias || []).forEach(fam => {
+        if (!familiaBate(fam, texto)) return;
+        const faixa = faixaDaConsulta(fam, texto);
+        const nota = faixa ? 2 : 1;
+        if (!melhor || nota > melhor.nota) melhor = { nota, lado: '', fam, faixa };
+      });
+    }
+    return melhor;
+  }
+
+  function distanciaTexto(a, b) {
+    const esq = String(a || '');
+    const dir = String(b || '');
+    if (esq === dir) return 0;
+    const linha = [];
+    for (let j = 0; j <= dir.length; j++) linha[j] = j;
+    for (let i = 1; i <= esq.length; i++) {
+      let anterior = linha[0];
+      linha[0] = i;
+      for (let j = 1; j <= dir.length; j++) {
+        const guardado = linha[j];
+        const custo = esq[i - 1] === dir[j - 1] ? 0 : 1;
+        linha[j] = Math.min(linha[j] + 1, linha[j - 1] + 1, anterior + custo);
+        anterior = guardado;
+      }
+    }
+    return linha[dir.length];
+  }
+  function gruposDoPoco(pool) {
+    const grupos = (pool && pool.grupos) || [];
+    const normal = grupos.find(g => g.id === 'normal') || {
+      id: 'normal',
+      prefixos: pool && pool.prefixos,
+      sufixos: pool && pool.sufixos
+    };
+    return [
+      { lista: 'Profanados', grupo: grupos.find(g => g.id === 'desecrated') },
+      { lista: 'Prefixos e sufixos', grupo: normal }
+    ];
+  }
+  function familiasDoPoco(pool) {
+    const saida = [];
+    gruposDoPoco(pool).forEach(item => {
+      const grupo = item.grupo;
+      if (!grupo) return;
+      [['prefixo', grupo.prefixos], ['sufixo', grupo.sufixos]].forEach(par => {
+        (par[1] || []).forEach(fam => saida.push({ lista: item.lista, lado: par[0], fam }));
+      });
+      if (grupo.modo === 'lista') {
+        (grupo.familias || []).forEach(fam => saida.push({ lista: item.lista, lado: '', fam }));
+      }
+    });
+    return saida;
+  }
+  function palavrasMod(texto) {
+    return normalizar(texto).replace(/0/g, 'o').replace(/[^a-z]+/g, ' ').split(/\s+/)
+      .filter(w => w.length >= 4 && !PARADAS[w]);
+  }
+  function vocabularioDaFamilia(fam) {
+    const vocab = [];
+    [fam && fam.nome].concat(((fam && fam.faixas) || []).map(f => f && f.desc)).forEach(desc => {
+      palavrasMod(desc).forEach(w => { if (vocab.indexOf(w) < 0) vocab.push(w); });
+    });
+    return vocab;
+  }
+  function palavraCorrigida(palavra, vocab) {
+    if (vocab.indexOf(palavra) >= 0) return palavra;
+    const perto = vocab.filter(w => distanciaTexto(palavra, w) === 1);
+    return perto.length === 1 ? perto[0] : '';
+  }
+  function melhorAproximado(texto, pool) {
+    const palavras = palavrasMod(texto);
+    if (!palavras.length) return null;
+    const limpo = String(texto || '').replace(/([A-Za-zÀ-ÿ])0/g, '$1o').replace(/0([A-Za-zÀ-ÿ])/g, 'o$1');
+    const nums = numerosDoTexto(limpo);
+    const candidatos = familiasDoPoco(pool).map(item => {
+      const vocab = vocabularioDaFamilia(item.fam);
+      const corrigidas = palavras.map(p => palavraCorrigida(p, vocab));
+      if (corrigidas.some(p => !p)) return null;
+      const faixa = (item.fam.faixas || []).find(f => numerosCabem(limpo, f && f.desc)) || null;
+      if (nums.length && !faixa) return null;
+      const dist = corrigidas.reduce((soma, p, i) => soma + (p === palavras[i] ? 0 : 1), 0);
+      return { lista: item.lista, lado: item.lado, fam: item.fam, faixa, dist };
+    }).filter(Boolean).sort((a, b) => a.dist - b.dist);
+    if (!candidatos.length) return null;
+    if (candidatos[1] && candidatos[1].fam !== candidatos[0].fam && candidatos[1].dist === candidatos[0].dist) return null;
+    return candidatos[0];
+  }
+  function formaDaFamilia(fam, chave) {
+    const textos = [fam && fam.nome].concat(((fam && fam.faixas) || []).map(f => f && f.desc));
+    for (let i = 0; i < textos.length; i++) {
+      const partes = String(textos[i] || '').split(/[^A-Za-zÀ-ÿ]+/);
+      for (let j = 0; j < partes.length; j++) {
+        if (normalizar(partes[j]) === chave) return partes[j];
+      }
+    }
+    return chave;
+  }
+  function corrigirPelaFamilia(texto, fam) {
+    const vocab = vocabularioDaFamilia(fam);
+    const maiuscula = /[A-ZÁÉÍÓÚ]{3,}/.test(String(texto || ''));
+    return String(texto || '').replace(/[A-Za-zÀ-ÿ0-9]+/g, palavra => {
+      if (!/[A-Za-zÀ-ÿ]/.test(palavra)) return palavra;
+      const bruto = normalizar(palavra);
+      const chave = bruto.replace(/0/g, 'o');
+      if (chave.length < 4) return palavra;
+      const certa = palavraCorrigida(chave, vocab);
+      if (!certa || certa === bruto) return palavra;
+      const forma = formaDaFamilia(fam, certa);
+      return maiuscula ? forma.toUpperCase() : forma;
+    });
+  }
+  function avaliarOpcaoDoPoco(texto, pool) {
+    const grupos = (pool && pool.grupos) || [];
+    const prof = melhorNoGrupo(texto, grupos.find(g => g.id === 'desecrated'));
+    const normal = melhorNoGrupo(texto, grupos.find(g => g.id === 'normal') || {
+      prefixos: pool && pool.prefixos,
+      sufixos: pool && pool.sufixos
+    });
+    const exato = prof || normal;
+    const perto = exato ? null : melhorAproximado(texto, pool);
+    const hit = exato || perto;
+    if (!hit) return { texto, achou: false };
+    const lido = corrigirPelaFamilia(texto, hit.fam);
+    const faixa = hit.faixa || faixaDaConsulta(hit.fam, lido);
+    const tier = consultar(lido, hit.fam.faixas || [], null);
+    return {
+      texto: lido,
+      achou: true,
+      lista: perto ? perto.lista : (prof ? 'Profanados' : 'Prefixos e sufixos'),
+      lado: hit.lado,
+      afixo: hit.fam.afixo || '',
+      faixa: (faixa && faixa.desc) || (tier && tier.nome) || hit.fam.nome,
+      tier
+    };
+  }
+
+  const api = { PECAS, pecaPorId, pecaDoItem, urlDaPeca, parsePagina, consultar, consultarNoPool, ranquear, valorDoTexto, normalizar, poolDaPagina, faixasDoPool, marcarPool, poolTemConteudo, familiaBate, faixaDaConsulta, opcoesDoPoco, avaliarOpcaoDoPoco };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.EncalheTiers = api;
 })(typeof window !== 'undefined' ? window : globalThis);

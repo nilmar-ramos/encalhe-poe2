@@ -34,6 +34,10 @@ O app lê essa peça e abre, por cima do jogo, a janela com os modificadores.
 Ela mostra o que já veio, os prefixos e sufixos, e as outras listas da peça.
 Clique numa linha para ver todas as faixas.
 Arraste o topo dessa janela para mover e puxe o canto para mudar o tamanho. O botão abre esses prefixos e sufixos no poe2db.
+Na aba Profanados, "Ler o Poço" abre a leitura do Poço das Almas.
+Clique em "Tirar print" e arraste só sobre as opções. O app lê
+essas opções e mostra se cada uma é prefixo ou sufixo normal ou
+de Profanados. Ele não escolhe e não confirma a opção no jogo.
 Em cada anúncio, o menu de três pontos tem "Ver no poe2db".
 Se outro programa já usa esse atalho, abra Craft, clique no
 atalho e aperte outra tecla de F1 a F12, ou uma combinação com Ctrl, Alt ou Shift.

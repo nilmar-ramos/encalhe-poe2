@@ -1,10 +1,12 @@
 const { app, BrowserWindow, ipcMain, shell, net, session, screen, clipboard, globalShortcut, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const ItemCopia = require('./renderer/item-copia.js');
 const TiersAoVivo = require('./renderer/tiers-ao-vivo.js');
+const PocoPrint = require('./renderer/poco-print.js');
 const Preco = require('./renderer/preco.js');
 const Filtro = require('./renderer/filtro.js');
 const Comandos = require('./renderer/comandos.js');
@@ -589,7 +591,7 @@ ipcMain.on('aviso-pronto', (event, altura) => {
   const area = areaDoOverlay(false);
   const largura = 420;
   const h = Math.min(Math.max(Math.ceil(Number(altura) || 300), 120), area.height);
-  w.setBounds(limitesNoCentro(largura, h, area));
+  w.setBounds(limitesNoCantoDireito(largura, h, area));
   w.showInactive();
 });
 ipcMain.on('aviso-fechar', event => {
@@ -842,6 +844,161 @@ ipcMain.on('pool-redimensionar', (event, largura, altura) => {
   const height = Math.max(680, Math.min(Math.round(Number(altura) || caixa.height), area.height - 16));
   w.setBounds({ x: caixa.x, y: caixa.y, width, height });
 });
+function arquivoScriptOcr() { return path.join(app.getPath('userData'), 'ocr-poco.ps1'); }
+function arquivoPrintPoco() { return path.join(app.getPath('userData'), 'poco-print.png'); }
+function garantirScriptOcr() {
+  fs.writeFileSync(arquivoScriptOcr(), fs.readFileSync(path.join(__dirname, 'ocr-poco.ps1')));
+}
+function rodarOcrPoco(args) {
+  garantirScriptOcr();
+  return new Promise((resolve, reject) => {
+    const p = spawn(caminhoPowershell(),
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', arquivoScriptOcr()].concat(args),
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let saida = '';
+    let erro = '';
+    const prazo = setTimeout(() => { try { p.kill(); } catch (e) { /* já fechou */ } reject(new Error('ocr lento')); }, 20000);
+    p.stdout.on('data', d => { saida += d.toString('utf8'); });
+    p.stderr.on('data', d => { erro += d.toString('utf8'); });
+    p.once('error', e => { clearTimeout(prazo); reject(e); });
+    p.once('exit', codigo => {
+      clearTimeout(prazo);
+      if (codigo) return reject(new Error(erro.trim() || 'ocr falhou'));
+      resolve(saida.trim());
+    });
+  });
+}
+function janelasDoPrint() {
+  return [janelaPool, janelaPeca, janelaPreco, janelaGuia, janelaAviso].filter(w => w && !w.isDestroyed() && w.isVisible());
+}
+async function ocrDoArquivo(arquivo, extra) {
+  const linhas = PocoPrint.linhasDoOcr(await rodarOcrPoco(['-Caminho', arquivo].concat(extra || [])));
+  return {
+    largura: Number(linhas.largura) || 0,
+    altura: Number(linhas.altura) || 0,
+    linhas
+  };
+}
+let janelaRecorte = null;
+let esperaRecorte = null;
+function fecharRecorte() {
+  const w = janelaRecorte;
+  janelaRecorte = null;
+  if (w && !w.isDestroyed()) w.destroy();
+}
+function concluirRecorte(caixa) {
+  const atual = esperaRecorte;
+  esperaRecorte = null;
+  fecharRecorte();
+  if (atual) atual(caixa || null);
+}
+function pedirRecorte(arquivo) {
+  fecharRecorte();
+  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const caixa = display.bounds;
+  return new Promise(resolve => {
+    esperaRecorte = resolve;
+    const w = new BrowserWindow({
+      x: caixa.x, y: caixa.y, width: caixa.width, height: caixa.height,
+      show: false, frame: false, transparent: false, resizable: false, movable: false,
+      minimizable: false, maximizable: false, skipTaskbar: true, alwaysOnTop: true,
+      hasShadow: false, fullscreen: false, autoHideMenuBar: true,
+      webPreferences: { preload: path.join(__dirname, 'preload-recorte.js'), contextIsolation: true, nodeIntegration: false }
+    });
+    janelaRecorte = w;
+    w.setAlwaysOnTop(true, 'screen-saver');
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', e => e.preventDefault());
+    w.on('closed', () => { if (janelaRecorte === w) janelaRecorte = null; concluirRecorte(null); });
+    w.webContents.on('did-finish-load', () => {
+      w.webContents.executeJavaScript('window.mostrarPrint(' + JSON.stringify(pathToFileURL(arquivo).href) + ')').catch(() => {});
+      w.show();
+      w.focus();
+    });
+    w.loadFile(path.join(__dirname, 'renderer', 'poco-recorte.html'));
+  });
+}
+async function lerRecorteDoArquivo(arquivo, recorte) {
+  const area = recorte ? [
+    '-X', String(Math.round(recorte.x)), '-Y', String(Math.round(recorte.y)),
+    '-W', String(Math.round(recorte.w)), '-H', String(Math.round(recorte.h))
+  ] : [];
+  const fino = await ocrDoArquivo(arquivo, area.concat(['-Escala', '2']));
+  let textoFino = PocoPrint.textoDasOpcoes(fino.linhas);
+  if (!textoFino || PocoPrint.leituraIncompleta(textoFino)) {
+    const limiar = await ocrDoArquivo(arquivo, area.concat(['-Escala', '2', '-Limiar']));
+    const textoLimiar = PocoPrint.textoDasOpcoes(limiar.linhas);
+    if (PocoPrint.notaDaLeitura(textoLimiar) > PocoPrint.notaDaLeitura(textoFino)) textoFino = textoLimiar;
+  }
+  if (textoFino) return textoFino;
+  const cru = await ocrDoArquivo(arquivo, area);
+  return PocoPrint.textoDasOpcoes(cru.linhas);
+}
+async function lerPrintDaTela() {
+  const arquivo = arquivoPrintPoco();
+  const visiveis = janelasDoPrint();
+  visiveis.forEach(w => w.hide());
+  try {
+    await sleep(220);
+    await rodarOcrPoco(['-Caminho', arquivo, '-SoCapturar']);
+    const recorte = await pedirRecorte(arquivo);
+    if (!recorte) return { texto: '', cancelado: true };
+    return { texto: await lerRecorteDoArquivo(arquivo, recorte), cancelado: false };
+  } finally {
+    fecharRecorte();
+    visiveis.forEach(w => {
+      if (!w.isDestroyed()) {
+        if (w === janelaPool) exibirPool(w);
+        else { w.showInactive(); w.moveTop(); }
+      }
+    });
+  }
+}
+async function lerPrintColado() {
+  const img = clipboard.readImage();
+  if (!img || img.isEmpty()) return '';
+  const arquivo = arquivoPrintPoco();
+  fs.writeFileSync(arquivo, img.toPNG());
+  return lerRecorteDoArquivo(arquivo, null);
+}
+ipcMain.on('recorte-ok', (event, caixa) => {
+  if (!janelaRecorte || janelaRecorte.isDestroyed() || event.sender !== janelaRecorte.webContents) return;
+  const w = Math.round(Number(caixa && caixa.w) || 0);
+  const h = Math.round(Number(caixa && caixa.h) || 0);
+  if (w < 24 || h < 24) return concluirRecorte(null);
+  concluirRecorte({
+    x: Math.max(0, Math.round(Number(caixa.x) || 0)),
+    y: Math.max(0, Math.round(Number(caixa.y) || 0)),
+    w, h
+  });
+});
+ipcMain.on('recorte-cancelar', event => {
+  if (!janelaRecorte || janelaRecorte.isDestroyed() || event.sender !== janelaRecorte.webContents) return;
+  concluirRecorte(null);
+});
+ipcMain.handle('pool-clipboard', event => {
+  if (!janelaPool || janelaPool.isDestroyed() || event.sender !== janelaPool.webContents) return '';
+  return clipboard.readText();
+});
+ipcMain.handle('pool-ler-print', async event => {
+  if (!janelaPool || janelaPool.isDestroyed() || event.sender !== janelaPool.webContents) return { ok: false, texto: '' };
+  try {
+    const lido = await lerPrintDaTela();
+    const texto = lido && lido.texto ? lido.texto : '';
+    return { ok: !!texto, texto, cancelado: !!(lido && lido.cancelado) };
+  } catch (e) {
+    return { ok: false, texto: '' };
+  }
+});
+ipcMain.handle('pool-ler-print-colado', async event => {
+  if (!janelaPool || janelaPool.isDestroyed() || event.sender !== janelaPool.webContents) return { ok: false, texto: '' };
+  try {
+    const texto = await lerPrintColado();
+    return { ok: !!texto, texto: texto || '' };
+  } catch (e) {
+    return { ok: false, texto: '' };
+  }
+});
 ipcMain.handle('abrir-pool-site', async event => {
   if (!janelaPool || janelaPool.isDestroyed() || event.sender !== janelaPool.webContents) return { ok: false };
   const url = String((dadosPeca && dadosPeca.url) || '');
@@ -881,6 +1038,17 @@ function limitesNoCentro(largura, altura, area) {
   return {
     x: caixa.x + Math.round((caixa.width - width) / 2),
     y: caixa.y + Math.round((caixa.height - height) / 2),
+    width,
+    height
+  };
+}
+function limitesNoCantoDireito(largura, altura, area) {
+  const caixa = area || areaDoOverlay(false);
+  const width = Math.min(Math.round(largura), caixa.width - 16);
+  const height = Math.min(Math.round(altura), caixa.height - 16);
+  return {
+    x: caixa.x + caixa.width - width,
+    y: caixa.y + caixa.height - height,
     width,
     height
   };

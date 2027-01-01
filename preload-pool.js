@@ -4,6 +4,9 @@ contextBridge.exposeInMainWorld('pool', {
   pronto: () => ipcRenderer.send('pool-pronto'),
   fechar: () => ipcRenderer.send('pool-fechar'),
   abrirSite: () => ipcRenderer.invoke('abrir-pool-site'),
+  textoCopiado: () => ipcRenderer.invoke('pool-clipboard'),
+  lerPrint: () => ipcRenderer.invoke('pool-ler-print'),
+  lerPrintColado: () => ipcRenderer.invoke('pool-ler-print-colado'),
   redimensionar: (largura, altura) => ipcRenderer.send('pool-redimensionar', largura, altura),
   aoAtualizar: callback => ipcRenderer.on('pool-atualizado', () => callback())
 });
