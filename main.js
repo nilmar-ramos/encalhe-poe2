@@ -782,6 +782,7 @@ function mostrarPool() {
   janelaPool = w;
   w.setMinimumSize(780, 680);
   w.setAlwaysOnTop(true, 'screen-saver');
+  w.setIgnoreMouseEvents(true, { forward: true });
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   w.webContents.on('will-navigate', e => e.preventDefault());
   w.on('closed', () => { if (janelaPool === w) janelaPool = null; });
@@ -834,6 +835,29 @@ ipcMain.on('pool-pronto', event => {
 });
 ipcMain.on('pool-fechar', event => {
   if (janelaPool && !janelaPool.isDestroyed() && event.sender === janelaPool.webContents) fecharPool();
+});
+ipcMain.on('pool-mover', (event, dx, dy) => {
+  const w = janelaPool;
+  if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
+  const caixa = w.getBounds();
+  const proximo = {
+    x: caixa.x + Math.round(Number(dx) || 0),
+    y: caixa.y + Math.round(Number(dy) || 0),
+    width: caixa.width,
+    height: caixa.height
+  };
+  let area;
+  try { area = screen.getDisplayMatching(proximo).workArea; }
+  catch (e) { w.setPosition(proximo.x, proximo.y); return; }
+  const x = Math.min(Math.max(area.x, proximo.x), area.x + area.width - caixa.width);
+  const y = Math.min(Math.max(area.y, proximo.y), area.y + area.height - caixa.height);
+  w.setPosition(x, y);
+});
+ipcMain.on('pool-mouse', (event, dentro) => {
+  const w = janelaPool;
+  if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
+  if (dentro) w.setIgnoreMouseEvents(false);
+  else w.setIgnoreMouseEvents(true, { forward: true });
 });
 ipcMain.on('pool-redimensionar', (event, largura, altura) => {
   const w = janelaPool;
@@ -1501,6 +1525,23 @@ ipcMain.on('preco-pronto', event => {
 });
 ipcMain.on('preco-fechar', event => {
   if (janelaPreco && !janelaPreco.isDestroyed() && event.sender === janelaPreco.webContents) fecharPreco();
+});
+ipcMain.on('preco-mover', (event, dx, dy) => {
+  const w = janelaPreco;
+  if (!w || w.isDestroyed() || event.sender !== w.webContents) return;
+  const caixa = w.getBounds();
+  const proximo = {
+    x: caixa.x + Math.round(Number(dx) || 0),
+    y: caixa.y + Math.round(Number(dy) || 0),
+    width: caixa.width,
+    height: caixa.height
+  };
+  let area;
+  try { area = screen.getDisplayMatching(proximo).workArea; }
+  catch (e) { w.setPosition(proximo.x, proximo.y); return; }
+  const x = Math.min(Math.max(area.x, proximo.x), area.x + area.width - caixa.width);
+  const y = Math.min(Math.max(area.y, proximo.y), area.y + area.height - caixa.height);
+  w.setPosition(x, y);
 });
 ipcMain.on('preco-redimensionar', (event, largura, altura) => {
   const w = janelaPreco;

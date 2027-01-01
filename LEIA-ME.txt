@@ -33,7 +33,8 @@ Em Craft, passe o mouse na peça dentro do jogo e aperte F9.
 O app lê essa peça e abre, por cima do jogo, a janela com os modificadores.
 Ela mostra o que já veio, os prefixos e sufixos, e as outras listas da peça.
 Clique numa linha para ver todas as faixas.
-Arraste o topo dessa janela para mover e puxe o canto para mudar o tamanho. O botão abre esses prefixos e sufixos no poe2db.
+Arraste o topo dessa janela para mover e puxe o canto para mudar o tamanho.
+Fora do painel, o clique passa para o jogo. O botão abre esses prefixos e sufixos no poe2db.
 Na aba Profanados, "Ler o Poço" abre a leitura do Poço das Almas.
 Clique em "Tirar print" e arraste só sobre as opções. O app lê
 essas opções e mostra se cada uma é prefixo ou sufixo normal ou
@@ -46,6 +47,9 @@ Moedas, essências, runas, fragmentos e gemas brutas mostram o preço
 de troca. Equipamentos buscam os anúncios de compra imediata no trade.
 O preço do anúncio aparece como foi listado.
 Quando a moeda não é Exalted, a comparação em Exalted fica ao lado.
+Na lista dos mais baratos, o modificador que entra na busca fica em destaque e o número fica em negrito.
+Arraste o topo dessa janela para mover e puxe o canto para mudar o tamanho.
+Fora do painel, o clique passa para o jogo.
 Marque quais modificadores entram
 na busca e ajuste o mínimo com − e + ao lado da caixa.
 A primeira busca pede pelo menos o valor de cada atributo da peça.
