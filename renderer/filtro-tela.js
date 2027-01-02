@@ -38,7 +38,7 @@
   const OLHO_OFF = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.2 3.2 20.8 20.8"/><path d="M9.9 6.2A10 10 0 0 1 12 6c6 0 9.6 6 9.6 6a16 16 0 0 1-3.1 3.5"/><path d="M6.6 7.8C4 9.5 2.4 12 2.4 12S6 18.4 12 18.4c1.3 0 2.5-.3 3.6-.7"/><path d="M9.8 9.9a2.7 2.7 0 0 0 3.8 3.8"/></svg>';
   const F = {
     lista: [], base: '', dados: null, itens: [], cat: 'currency', q: '', sel: '',
-    ov: {}, sujo: false, msg: '', erro: '', carregando: false,
+    ov: {}, sujo: false, msg: '', erro: '', carregando: false, lendo: 'Lendo o filtro…',
     buscaBase: '', soDestaque: false, levar: false, apagar: false
   };
 
@@ -103,6 +103,7 @@
             '<div id="filtroLista"></div>' +
           '</div>' +
           '<div class="filtro-editor" id="filtroEditor"></div>' +
+          '<div class="filtro-carga oculto" id="filtroCarga" role="status"></div>' +
         '</div>' +
       '</div>';
     $('filtroCats').innerHTML = CATS.map(([id, nome]) => '<button type="button" data-fcat="' + id + '">' + esc(nome) + '</button>').join('');
@@ -158,9 +159,17 @@
     });
   }
 
+  function desenharCarga() {
+    const box = $('filtroCarga');
+    box.classList.toggle('oculto', !F.carregando);
+    box.innerHTML = F.carregando
+      ? '<div class="filtro-lendo"><span class="spin" aria-hidden="true"></span><p>' + esc(F.lendo || 'Lendo o filtro…') + '</p></div>'
+      : '';
+  }
+
   function desenharLista() {
     const box = $('filtroLista');
-    if (F.carregando) { box.innerHTML = '<p class="vazio">Lendo o filtro…</p>'; return; }
+    if (F.carregando) { box.innerHTML = ''; return; }
     if (F.erro) { box.innerHTML = '<p class="vazio">' + esc(F.erro) + '</p>'; return; }
     const lista = itensVisiveis().slice(0, 250);
     if (!lista.length) { box.innerHTML = '<p class="vazio">Nada nesta lista.</p>'; return; }
@@ -192,6 +201,7 @@
   function desenharEditor() {
     const box = $('filtroEditor');
     const it = itemSel();
+    if (F.carregando) { box.innerHTML = ''; return; }
     if (!it) { box.innerHTML = '<p class="vazio">Escolha um item na lista.</p>'; return; }
     const e = efetivo(it);
     const s = e.style || it.style || {};
@@ -375,8 +385,10 @@
     sel.innerHTML = F.lista.length
       ? F.lista.map(f => '<option value="' + esc(f.id) + '"' + (f.id === F.base ? ' selected' : '') + '>' + esc(rotuloFiltro(f)) + '</option>').join('')
       : '<option>Nenhum filtro na sua lista</option>';
-    $('filtroSalvar').disabled = !F.dados;
-    $('filtroApagar').disabled = !F.base;
+    $('filtroBase').disabled = F.carregando;
+    $('filtroSalvar').disabled = !F.dados || F.carregando;
+    $('filtroApagar').disabled = !F.base || F.carregando;
+    $('filtroLevar').disabled = F.carregando;
     $('filtroMsg').textContent = F.msg || (F.dados ? ('Gera ' + F.dados.saida + '. O filtro escolhido não é alterado.') : '');
   }
 
@@ -412,6 +424,7 @@
   function desenhar() {
     desenharTopo();
     desenharCats();
+    desenharCarga();
     desenharLista();
     desenharEditor();
     desenharLevar();
@@ -443,6 +456,7 @@
 
   async function abrirFiltro(id) {
     F.carregando = true;
+    F.lendo = 'Lendo o filtro…';
     F.erro = '';
     desenhar();
     try {
@@ -505,26 +519,34 @@
       return;
     }
     F.carregando = true;
+    F.lendo = 'Lendo a lista de filtros…';
     F.erro = '';
     F.msg = '';
     desenhar();
-    const lista = await window.app.listarFiltrosJogo();
-    F.carregando = false;
-    F.lista = (lista && lista.filtros) || [];
-    if (!F.lista.length) {
-      F.erro = (lista && lista.error) || 'Não achei filtros na sua conta nem na pasta do jogo.';
+    try {
+      const lista = await window.app.listarFiltrosJogo();
+      F.lista = (lista && lista.filtros) || [];
+      if (!F.lista.length) {
+        F.carregando = false;
+        F.erro = (lista && lista.error) || 'Não achei filtros na sua conta nem na pasta do jogo.';
+        F.dados = null;
+        desenhar();
+        return;
+      }
+      const ids = new Set(F.lista.map(f => f.id));
+      const salvo = lista && lista.atual;
+      const escolhido = (F.base && ids.has(F.base))
+        ? F.base
+        : (salvo && ids.has(salvo) ? salvo : F.lista[0].id);
+      F.base = escolhido;
+      await abrirFiltro(escolhido);
+      if (lista && lista.aviso) { F.msg = lista.aviso; desenhar(); }
+    } catch (e) {
+      F.carregando = false;
+      F.erro = 'Não consegui ler a lista de filtros.';
       F.dados = null;
       desenhar();
-      return;
     }
-    const ids = new Set(F.lista.map(f => f.id));
-    const salvo = lista && lista.atual;
-    const escolhido = (F.base && ids.has(F.base))
-      ? F.base
-      : (salvo && ids.has(salvo) ? salvo : F.lista[0].id);
-    F.base = escolhido;
-    await abrirFiltro(escolhido);
-    if (lista && lista.aviso) { F.msg = lista.aviso; desenhar(); }
   }
 
   document.querySelectorAll('button[data-vista="filtro"]').forEach(btn => btn.addEventListener('click', () => abrir()));
