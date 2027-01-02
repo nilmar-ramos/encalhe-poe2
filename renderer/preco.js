@@ -62,6 +62,11 @@
     );
   }
 
+  function ehProvacao(item) {
+    if (!item) return false;
+    return /trial coins|moedas da provacao/.test(normalizar(item.classe));
+  }
+
   function tipoStat(tipo) {
     const t = normalizar(tipo);
     if (t === 'implicit' || t === 'implicito') return 'implicit';
@@ -357,7 +362,7 @@
   ];
 
   const api = {
-    normalizar, modelo, valorDeBusca, minimoComparavel, pilhaDoTexto, corrompidoDoTexto, ehTroca,
+    normalizar, modelo, valorDeBusca, minimoComparavel, pilhaDoTexto, corrompidoDoTexto, ehTroca, ehProvacao,
     indiceStats, acharStat, modsParaBusca, montarConsulta, urlDaBusca,
     escolhaCopiada, buscasAfrouxadas, textoDoAfrouxamento,
     nomeIngles, acharNoCatalogo, baseDoNome, hostDoIdioma, TROCAS

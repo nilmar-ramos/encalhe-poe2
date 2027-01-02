@@ -163,6 +163,7 @@
   function modsDoTexto(texto) {
     if (!ehItemCopiado(texto)) return [];
     const linhas = String(texto).replace(/^\uFEFF/, '').split(/\r?\n/).map(l => l.trim());
+    const provacao = /(?:Item Class|Classe do Item):\s*(?:Trial Coins|Moedas da Provação)/i.test(String(texto || ''));
     let depoisNomes = false;
     let nomesFechados = false;
     let cabeca = null;
@@ -179,7 +180,9 @@
       if (/^(?:Requirements|Requisitos|Item Level|Nível do Item|Quality|Qualidade|Armour|Armadura|Evasion(?: Rating)?|Evasão|Energy Shield|Escudo de Energia|Runic Ward|Ward|Physical Damage|Dano Físico|Elemental Damage|Dano Elemental|Critical(?: Hit Chance)?|Chance de Crítico|Attacks per Second|Ataques por Segundo|Reload Time|Spirit|Espírito|Sockets|Encaixes|Stack Size|Tamanho da Pilha|Level|Nível|Requires|Requer):/i.test(linha)) continue;
       if (/^(?:Str|Dex|Int|For|Des|Strength|Dexterity|Intelligence):/i.test(linha)) continue;
       if (/^(?:Corrupted|Corrompido|Mirrored|Espelhado|Unidentified|Não Identificado|Twice Corrupted)$/i.test(linha)) continue;
-      if (/^(?:Place this item on the Relic Altar|Coloque este item no Altar de Relíquias|This item is destroyed when applied|Este item é destruído quando aplicado)/i.test(linha)) continue;
+      if (/^(?:Place this item on the Relic Altar|Coloque este item no Altar de Relíquias|Take this item to the Relic Altar|Leve este item ao Altar|This item is destroyed when applied|Este item é destruído quando aplicado)/i.test(linha)) continue;
+      if (/^(?:Right click this item|Clique com o botão direito)/i.test(linha)) continue;
+      if (provacao && /^["“«].+["”»]$/.test(linha)) continue;
       const marca = linha.match(/\s*\((implicit|enchant|rune|crafted|fractured|desecrated|implícito|encantamento|rúnico)\)\s*$/i);
       const textoMod = linha.replace(/\s*\((?:implicit|enchant|rune|crafted|fractured|desecrated|implícito|encantamento|rúnico)\)\s*$/i, '').trim();
       if (!textoMod) continue;

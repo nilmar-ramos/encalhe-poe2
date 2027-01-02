@@ -1595,7 +1595,7 @@ function escolhaPadrao(plano) {
     quantos: Math.max(1, ligados.length || 1),
     semCorrompido: !plano.corrompido,
     mesmaBase: true,
-    nivelMin: null
+    nivelMin: Preco.ehProvacao(plano) && plano.nivel ? plano.nivel : null
   };
 }
 function aplicarEscolha(plano, escolha) {
@@ -1715,6 +1715,10 @@ async function resultadoTrade(plano, escolha, liga, aoAndamento) {
   const avisoAfrouxado = afrouxou ? Preco.textoDoAfrouxamento(escolhaInicial, escolhaUsada) : '';
   const precoListado = menor ? (menor.precoOriginal || menor.preco) : '';
   const convertido = !!(menor && menor.preco && menor.precoOriginal && menor.preco !== menor.precoOriginal);
+  const temAtributo = (escolhaUsada.mods || []).some(m => m && m.ligado && m.stat);
+  const avisoCheio = temAtributo
+    ? 'A busca pede pelo menos o valor de cada atributo da peça.'
+    : (escolhaUsada.nivelMin ? 'Anúncios a partir do nível ' + escolhaUsada.nivelMin + '.' : 'Os anúncios mais baratos estão em cima.');
   return Object.assign(baseDados, {
     destaque: precoListado,
     detalhe: busca.total
@@ -1723,7 +1727,7 @@ async function resultadoTrade(plano, escolha, liga, aoAndamento) {
     aviso: busca.total
       ? (avisoAfrouxado
         ? avisoAfrouxado + (busca.total < 4 ? ' Poucos anúncios. Confira no site do trade.' : '')
-        : (busca.total < 4 ? 'Poucos anúncios. Confira no site do trade.' : 'A busca pede pelo menos o valor de cada atributo da peça.'))
+        : (busca.total < 4 ? 'Poucos anúncios. Confira no site do trade.' : avisoCheio))
       : 'Nenhum anúncio com esses filtros. Afrouxe a busca e clique em Buscar de novo.',
     anuncios: busca.anuncios
   });
@@ -1747,7 +1751,7 @@ async function buscarPrecoSobMouse() {
       mostrarPreco();
       return;
     }
-    if (Preco.ehTroca(item)) {
+    if (Preco.ehTroca(item) && !Preco.ehProvacao(item)) {
       dadosPreco = {
         titulo: item.nome || item.base,
         texto: item.classe || 'Item de troca',
@@ -1757,23 +1761,25 @@ async function buscarPrecoSobMouse() {
       };
       mostrarPreco();
       const troca = await precoDeTroca(item, copia.texto, liga);
-      dadosPreco = {
-        titulo: item.nome || item.base,
-        texto: item.classe || 'Item de troca',
-        modo: 'troca',
-        destaque: troca.ok ? troca.destaque : '',
-        detalhe: troca.ok ? troca.detalhe : '',
-        pilha: troca.ok ? troca.pilha : 1,
-        valorPilha: troca.ok ? troca.valorPilha : '',
-        valorDivine: troca.ok ? troca.valorDivine : null,
-        moedaPreco: troca.moedaPreco || moedaPrecoSalva(),
-        emDivine: troca.emDivine || null,
-        aviso: troca.aviso,
-        erro: !troca.ok,
-        lendo: false
-      };
-      mostrarPreco();
-      return;
+      if (troca.ok) {
+        dadosPreco = {
+          titulo: item.nome || item.base,
+          texto: item.classe || 'Item de troca',
+          modo: 'troca',
+          destaque: troca.destaque,
+          detalhe: troca.detalhe,
+          pilha: troca.pilha,
+          valorPilha: troca.valorPilha,
+          valorDivine: troca.valorDivine,
+          moedaPreco: troca.moedaPreco || moedaPrecoSalva(),
+          emDivine: troca.emDivine || null,
+          aviso: troca.aviso,
+          erro: false,
+          lendo: false
+        };
+        mostrarPreco();
+        return;
+      }
     }
     dadosPreco = {
       titulo: item.nome || item.base || 'Preço da peça',
@@ -1801,7 +1807,7 @@ async function buscarPrecoSobMouse() {
       quantos: escolha.quantos,
       semCorrompido: escolha.semCorrompido,
       mesmaBase: true,
-      nivelMin: null,
+      nivelMin: escolha.nivelMin || null,
       nivelPeca: planoPreco.nivel || null,
       basePeca: planoPreco.base || '',
       anuncios: []
