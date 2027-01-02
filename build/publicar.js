@@ -9,9 +9,6 @@ const versao = require('../package.json').version;
 const tag = 'v' + versao;
 const repo = 'nilmar-ramos/encalhe-poe2';
 const origem = path.join(raiz, 'dist', 'Workbench.exe');
-// Os nomes antigos vão junto para quem ainda está numa versão anterior conseguir atualizar.
-const envioEncalhe = path.join(raiz, 'dist', 'Encalhe.exe');
-const envioAntigo = path.join(raiz, 'dist', 'Anuncios-Parados-POE2.exe');
 const leia = path.join(raiz, 'LEIA-ME.txt');
 
 function rodar(cmd, args) {
@@ -30,10 +27,5 @@ try {
 
 rodar('npm', ['run', 'build']);
 if (!fs.existsSync(origem)) throw new Error('O build não gerou dist\\Workbench.exe');
-fs.copyFileSync(origem, envioEncalhe);
-fs.copyFileSync(origem, envioAntigo);
-fs.copyFileSync(leia, path.join(raiz, 'dist', 'LEIA-ME.txt'));
-rodar('gh', ['release', 'create', tag, origem, envioEncalhe, envioAntigo, leia, '--title', 'Workbench ' + tag, '--generate-notes']);
-fs.unlinkSync(envioEncalhe);
-fs.unlinkSync(envioAntigo);
+rodar('gh', ['release', 'create', tag, origem, leia, '--title', 'Workbench ' + tag, '--generate-notes']);
 console.log('Release ' + tag + ' publicado.');

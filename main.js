@@ -2526,7 +2526,7 @@ ipcMain.handle('verificar-versao', async () => {
     const r = await requestJson('https://api.github.com/repos/' + REPO + '/releases/latest');
     const m = r.status === 200 && r.json && String(r.json.tag_name || '').match(/^v?(\d+\.\d+\.\d+)$/);
     if (m && versaoMaior(m[1], atual)) {
-      releaseNova = (r.json.assets || []).find(a => a && (a.name === 'Workbench.exe' || a.name === 'Encalhe.exe' || a.name === 'Anuncios-Parados-POE2.exe')) || null;
+      releaseNova = (r.json.assets || []).find(a => a && a.name === 'Workbench.exe') || null;
       return { atual, nova: m[1] };
     }
   } catch (e) { /* sem internet: segue sem avisar */ }
