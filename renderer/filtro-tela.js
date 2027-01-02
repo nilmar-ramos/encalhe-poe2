@@ -340,42 +340,41 @@
     box.classList.toggle('oculto', !F.levar);
     if (!F.levar) return;
     const outros = F.lista.filter(f => f.id !== F.base);
-    box.innerHTML = '<label>Filtro de destino<select id="filtroDestino">' + outros.map(f => '<option value="' + esc(f.id) + '">' + esc(f.nome) + '</option>').join('') + '</select></label>' +
-      '<label>Como levar<select id="filtroModo"><option value="merge">Por cima dos ajustes dele</option><option value="replace">Substituir tudo</option></select></label>' +
+    if (!outros.length) {
+      box.innerHTML = '<p>Não há outro filtro na sua lista para receber estes ajustes.</p>' +
+        '<button type="button" data-levar="fechar">Fechar</button>';
+      return;
+    }
+    box.innerHTML = '<label>Levar os ajustes deste filtro para<select id="filtroDestino">' + outros.map(f => '<option value="' + esc(f.id) + '">' + esc(rotuloFiltro(f)) + '</option>').join('') + '</select></label>' +
       '<button type="button" class="principal" data-levar="ir">Levar e salvar</button>' +
-      '<button type="button" data-levar="fechar">Cancelar</button>' +
-      '<label>Ou copiar ajustes de<select id="filtroOrigem">' + outros.map(f => '<option value="' + esc(f.id) + '">' + esc(f.nome) + '</option>').join('') + '</select></label>' +
-      '<button type="button" data-levar="copiar">Copiar para este</button>';
+      '<button type="button" data-levar="fechar">Cancelar</button>';
   }
 
   async function onLevar(ev) {
     const b = ev.target.closest('button[data-levar]');
     if (!b) return;
     if (b.dataset.levar === 'fechar') { F.levar = false; desenharLevar(); return; }
-    if (!window.app) return;
-    if (b.dataset.levar === 'ir') {
-      const r = await window.app.levarAjustesFiltro($('filtroDestino').value, F.ov, $('filtroModo').value);
-      F.msg = r && r.ok ? ('Gravei ' + r.arquivo + '. O filtro original continua igual.') : ((r && r.error) || 'Não consegui levar os ajustes.');
-      F.levar = false;
-      desenhar();
-    }
-    if (b.dataset.levar === 'copiar') {
-      const r = await window.app.abrirFiltroJogo($('filtroOrigem').value);
-      if (r && r.ok) {
-        F.ov = Object.assign({}, r.ajustes || {}, F.ov);
-        F.sujo = true;
-        F.msg = 'Copiei os ajustes para este filtro. Clique em Salvar no jogo para gravar.';
-      }
-      F.levar = false;
-      desenhar();
-    }
+    if (b.dataset.levar !== 'ir' || !window.app) return;
+    const destino = $('filtroDestino');
+    if (!destino || !destino.value) { F.msg = 'Escolha o filtro que vai receber estes ajustes.'; desenhar(); return; }
+    const r = await window.app.levarAjustesFiltro(destino.value, F.ov, 'merge');
+    F.msg = r && r.ok ? ('Gravei ' + r.arquivo + '. Os ajustes deste filtro foram por cima dos ajustes do destino. O filtro original continua igual.') : ((r && r.error) || 'Não consegui levar os ajustes.');
+    F.levar = false;
+    desenhar();
+  }
+
+  function rotuloFiltro(f) {
+    if (!f) return '';
+    if (f.origem === 'filterblade') return f.nome + ' · Filterblade';
+    if (!f.online) return f.nome + ' · arquivo local';
+    return f.nome + (f.seguido ? ' · seguido' : ' · seu filtro');
   }
 
   function desenharTopo() {
     const sel = $('filtroBase');
     sel.innerHTML = F.lista.length
-      ? F.lista.map(f => '<option value="' + esc(f.id) + '"' + (f.id === F.base ? ' selected' : '') + '>' + esc(f.nome) + ' · ' + (f.online ? 'filtro online' : 'arquivo local') + '</option>').join('')
-      : '<option>Nenhum filtro na pasta do jogo</option>';
+      ? F.lista.map(f => '<option value="' + esc(f.id) + '"' + (f.id === F.base ? ' selected' : '') + '>' + esc(rotuloFiltro(f)) + '</option>').join('')
+      : '<option>Nenhum filtro na sua lista</option>';
     $('filtroSalvar').disabled = !F.dados;
     $('filtroApagar').disabled = !F.base;
     $('filtroMsg').textContent = F.msg || (F.dados ? ('Gera ' + F.dados.saida + '. O filtro escolhido não é alterado.') : '');
@@ -505,16 +504,27 @@
       await abrirFiltro('local:exemplo.filter');
       return;
     }
+    F.carregando = true;
+    F.erro = '';
+    F.msg = '';
+    desenhar();
     const lista = await window.app.listarFiltrosJogo();
+    F.carregando = false;
     F.lista = (lista && lista.filtros) || [];
     if (!F.lista.length) {
-      F.erro = (lista && lista.error) || 'Não achei filtros na pasta do jogo.';
+      F.erro = (lista && lista.error) || 'Não achei filtros na sua conta nem na pasta do jogo.';
       F.dados = null;
       desenhar();
       return;
     }
-    const escolhido = F.base && F.lista.some(f => f.id === F.base) ? F.base : ((lista && lista.atual) || F.lista[0].id);
+    const ids = new Set(F.lista.map(f => f.id));
+    const salvo = lista && lista.atual;
+    const escolhido = (F.base && ids.has(F.base))
+      ? F.base
+      : (salvo && ids.has(salvo) ? salvo : F.lista[0].id);
+    F.base = escolhido;
     await abrirFiltro(escolhido);
+    if (lista && lista.aviso) { F.msg = lista.aviso; desenhar(); }
   }
 
   document.querySelectorAll('button[data-vista="filtro"]').forEach(btn => btn.addEventListener('click', () => abrir()));

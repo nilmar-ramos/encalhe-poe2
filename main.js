@@ -1,4 +1,7 @@
 const { app, BrowserWindow, ipcMain, shell, net, session, screen, clipboard, globalShortcut, Tray, Menu, nativeImage } = require('electron');
+// A página oficial de filtros passa por uma verificação que tenta servidores STUN.
+// O Workbench não usa WebRTC, e essa tentativa só enche o terminal de erro de DNS.
+app.commandLine.appendSwitch('disable-webrtc');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -3023,10 +3026,44 @@ function gravarEstadoFiltro(estado) {
   fs.writeFileSync(tmp, JSON.stringify({ base: estado.base, byBase: estado.byBase }));
   fs.renameSync(tmp, arquivoEstadoFiltro());
 }
-function listarFiltrosJogo() {
+function decodificarHtml(texto) {
+  return String(texto || '')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&amp;/g, '&');
+}
+function filtrosDaPaginaConta(html) {
+  const saida = [];
+  const partes = String(html || '').split(/<div\b[^>]*\bclass\s*=\s*["'](?:[^"']*\s)?item-filter(?:\s[^"']*)?["'][^>]*>/i).slice(1);
+  for (const parte of partes) {
+    const link = /<h3[^>]*>\s*<a href="\/item-filter\/([\w-]{1,40})">([\s\S]*?)<\/a>/i.exec(parte);
+    if (!link) continue;
+    const bloco = parte.slice(0, 2500);
+    if (!/PoE 2/.test(bloco)) continue;
+    const nome = decodificarHtml(link[2].replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!nome) continue;
+    const seguido = !/>\s*(?:Edit|Editar)\s*</i.test(bloco);
+    saida.push({ id: 'online:' + link[1], nome, online: true, seguido });
+  }
+  return saida;
+}
+function textoFiltroDaPagina(html) {
+  const bruto = String(html || '');
+  const area = /<textarea\b[^>]*\bid="filter-text"[^>]*>([\s\S]*?)<\/textarea>/i.exec(bruto)
+    || /<textarea\b[^>]*\bname="filter"[^>]*>([\s\S]*?)<\/textarea>/i.exec(bruto);
+  if (area) return decodificarHtml(area[1]);
+  const pre = /<pre\b[^>]*\bid="editor"[^>]*>([\s\S]*?)<\/pre>/i.exec(bruto);
+  return pre ? decodificarHtml(pre[1]) : '';
+}
+function filtrosDoDisco() {
   const dir = pastaDoJogo();
-  if (!dir) return { ok: false, error: 'Não achei a pasta do Path of Exile 2 em Documentos.', filtros: [] };
-  const filtros = [];
+  const online = [];
+  const locais = [];
+  if (!dir) return { pasta: '', online, locais };
   try {
     for (const nome of fs.readdirSync(path.join(dir, 'OnlineFilters'))) {
       if (!/^[\w.-]{1,80}$/.test(nome)) continue;
@@ -3034,25 +3071,230 @@ function listarFiltrosJogo() {
         const cabeca = fs.readFileSync(path.join(dir, 'OnlineFilters', nome), 'utf8').slice(0, 2000);
         if (!/#realm:poe2/i.test(cabeca)) continue;
         const m = /^#name:(.*)$/m.exec(cabeca);
-        filtros.push({ id: 'online:' + nome, nome: ((m && m[1].trim()) || nome).slice(0, 80), online: true });
+        online.push({ id: 'online:' + nome, nome: ((m && m[1].trim()) || nome).slice(0, 80), online: true });
       } catch (e) { /* arquivo ilegível */ }
     }
   } catch (e) { /* sem filtros online */ }
   try {
     for (const nome of fs.readdirSync(dir)) {
       if (!/\.filter$/i.test(nome) || /^Workbench - /i.test(nome)) continue;
-      filtros.push({ id: 'local:' + nome, nome: nome.replace(/\.filter$/i, '').slice(0, 80), online: false });
+      let origem = '';
+      try {
+        const cabeca = fs.readFileSync(path.join(dir, nome), 'utf8').slice(0, 1500);
+        if (/FilterBlade|NeverSink/i.test(cabeca)) origem = 'filterblade';
+      } catch (e) { /* o nome do arquivo continua na lista */ }
+      locais.push({ id: 'local:' + nome, nome: nome.replace(/\.filter$/i, '').slice(0, 80), online: false, origem });
     }
   } catch (e) { /* pasta ilegível */ }
+  return { pasta: dir, online, locais };
+}
+function distinguirNomes(filtros) {
+  const vistos = new Map();
+  for (const filtro of filtros) {
+    const chave = filtro.nome.toLowerCase();
+    const n = (vistos.get(chave) || 0) + 1;
+    vistos.set(chave, n);
+    if (n > 1) filtro.nome = (filtro.nome + ' (' + n + ')').slice(0, 80);
+  }
+  return filtros;
+}
+function paginaDeFiltro(html) {
+  const texto = String(html || '');
+  if (/verificação de segurança|Verificação bem-sucedida|cf-browser-verification|challenge-platform/i.test(texto)) return false;
+  return /class="item-filter"|id="filter-text"|<pre\b[^>]*\bid="editor"/i.test(texto);
+}
+async function lerHtmlFetch(url) {
+  const ses = await sessaoTrade();
+  if (!ses) return { ok: false, error: 'Entre na sua conta no Workbench para ver a lista de filtros do jogo.' };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const res = await ses.fetch(url, {
+      headers: {
+        Accept: 'text/html,application/xhtml+xml',
+        Referer: 'https://www.pathofexile.com/',
+        'User-Agent': UA
+      },
+      signal: ctrl.signal
+    });
+    const html = await res.text();
+    if (!res.ok || /\/login\b/.test(res.url || '') || !paginaDeFiltro(html)) {
+      return { ok: false, error: 'Não consegui ler os filtros da sua conta.' };
+    }
+    return { ok: true, html };
+  } catch (e) {
+    return { ok: false, error: 'Não consegui ler os filtros da sua conta.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+let filaPaginaFiltro = Promise.resolve();
+const SCRIPT_PAGINA_FILTRO = `(() => {
+  if (document.querySelectorAll('.item-filter').length) return true;
+  const ta = document.querySelector('#filter-text, textarea[name="filter"]');
+  if (ta && /(^|\\n)\\s*(Show|Hide)\\b/.test(ta.value || '')) return true;
+  const pre = document.querySelector('pre#editor');
+  if (pre && /(^|\\n)\\s*(Show|Hide)\\b/.test(pre.textContent || '')) return true;
+  return false;
+})()`;
+function lerHtmlJanela(url) {
+  const vez = filaPaginaFiltro.then(() => new Promise(resolve => {
+    const oculta = new BrowserWindow({
+      show: false, width: 1100, height: 800,
+      webPreferences: { partition: PARTICAO_LOGIN, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+    });
+    let terminou = false;
+    let lendo = false;
+    const acabar = resultado => {
+      if (terminou) return;
+      terminou = true;
+      clearTimeout(prazo);
+      clearInterval(relogio);
+      if (!oculta.isDestroyed()) oculta.destroy();
+      resolve(resultado);
+    };
+    const conferir = async () => {
+      if (terminou || lendo || oculta.isDestroyed()) return;
+      lendo = true;
+      try {
+        const atual = oculta.webContents.getURL();
+        if (/\/login\b/.test(atual)) {
+          acabar({ ok: false, error: 'Entre de novo na sua conta no Workbench para ver a lista de filtros do jogo.' });
+          return;
+        }
+        if (!/pathofexile\.com/i.test(atual)) return;
+        const pronta = await oculta.webContents.executeJavaScript(SCRIPT_PAGINA_FILTRO, true);
+        if (!pronta) return;
+        const html = await oculta.webContents.executeJavaScript('document.documentElement.outerHTML', true);
+        if (paginaDeFiltro(html)) acabar({ ok: true, html });
+      } catch (e) { /* a verificação de segurança ainda pode estar trocando a página */ }
+      finally { lendo = false; }
+    };
+    const prazo = setTimeout(() => acabar({ ok: false, error: 'Não consegui ler os filtros da sua conta.' }), 45000);
+    const relogio = setInterval(conferir, 500);
+    oculta.webContents.setBackgroundThrottling(false);
+    oculta.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+    oculta.webContents.on('did-fail-load', (_evento, codigo, _descricao, _url, principal) => {
+      if (principal === false || codigo === -3) return;
+      acabar({ ok: false, error: 'Não consegui ler os filtros da sua conta.' });
+    });
+    oculta.webContents.on('did-finish-load', conferir);
+    oculta.webContents.on('did-navigate', conferir);
+    oculta.loadURL(url).catch(() => acabar({ ok: false, error: 'Não consegui ler os filtros da sua conta.' }));
+  }));
+  filaPaginaFiltro = vez.then(() => {}, () => {});
+  return vez;
+}
+async function lerHtmlOficial(url) {
+  const direto = await lerHtmlFetch(url);
+  if (direto.ok) return direto;
+  if (!await sessaoTrade()) return direto;
+  let janela = await lerHtmlJanela(url);
+  if (!janela.ok) janela = await lerHtmlJanela(url);
+  if (!janela.ok) return janela;
+  const deNovo = await lerHtmlFetch(url);
+  return deNovo.ok ? deNovo : janela;
+}
+async function slugDaContaLogada() {
+  let conta = normalizarConta(lerConfig().conta);
+  if (!conta) {
+    const ses = await sessaoTrade();
+    if (ses) {
+      try {
+        const res = await ses.fetch('https://www.pathofexile.com/api/profile', {
+          headers: { Accept: 'application/json', Referer: 'https://www.pathofexile.com/' }
+        });
+        if (res.ok) {
+          const perfil = await res.json();
+          conta = normalizarConta(perfil && perfil.name);
+        }
+      } catch (e) { /* a lista da conta fica para a próxima leitura */ }
+    }
+  }
+  return conta ? conta.replace('#', '-') : '';
+}
+let cacheFiltrosConta = { quando: 0, filtros: null, erro: '' };
+async function filtrosDaConta() {
+  if (cacheFiltrosConta.filtros && Date.now() - cacheFiltrosConta.quando < 60 * 1000) {
+    return { ok: true, filtros: cacheFiltrosConta.filtros };
+  }
+  const slug = await slugDaContaLogada();
+  if (!slug) return { ok: false, error: 'Entre na sua conta no Workbench para ver a lista de filtros do jogo.' };
+  const pagina = await lerHtmlOficial('https://www.pathofexile.com/account/view-profile/' + encodeURIComponent(slug) + '/item-filters');
+  if (!pagina.ok) return pagina;
+  const filtros = filtrosDaPaginaConta(pagina.html);
+  if (!filtros.length) {
+    return { ok: false, error: 'Não consegui ler a lista de filtros da sua conta.' };
+  }
+  cacheFiltrosConta = { quando: Date.now(), filtros, erro: '' };
+  return { ok: true, filtros };
+}
+function origemFiltroOnline(id) {
+  const nome = String(id || '').replace(/^online:/, '');
+  if (!/^[\w.-]{1,80}$/.test(nome)) return '';
+  const pasta = pastaDoJogo();
+  const textos = [
+    pasta ? lerArquivoFiltro(path.join(pasta, 'OnlineFilters', nome)).slice(0, 2000) : '',
+    lerArquivoFiltro(path.join(app.getPath('userData'), 'filtros-online', nome)).slice(0, 2000)
+  ];
+  return textos.some(texto => /FilterBlade|NeverSink/i.test(texto)) ? 'filterblade' : '';
+}
+async function listarFiltrosJogo() {
+  const disco = filtrosDoDisco();
+  const conta = await filtrosDaConta();
+  const online = (conta.ok ? conta.filtros : disco.online).map(filtro => Object.assign({}, filtro, { origem: origemFiltroOnline(filtro.id) }));
+  const filtros = distinguirNomes(online.concat(disco.locais));
   const estado = lerEstadoFiltro();
-  return { ok: true, filtros, atual: estado.base, pasta: dir };
+  if (!filtros.length) {
+    return {
+      ok: false,
+      error: conta.error || (!disco.pasta ? 'Não achei a pasta do Path of Exile 2 em Documentos.' : 'Não achei filtros do Path of Exile 2 na sua conta nem na pasta do jogo.'),
+      filtros: []
+    };
+  }
+  return { ok: true, filtros, atual: estado.base, pasta: disco.pasta, aviso: conta.ok ? '' : (conta.error || '') };
 }
 function caminhoDoFiltro(id) {
-  const lista = listarFiltrosJogo();
-  const info = (lista.filtros || []).find(f => f.id === id);
+  const pasta = pastaDoJogo();
   const m = /^(online|local):(.+)$/.exec(String(id || ''));
-  if (!lista.pasta || !info || !m) throw new Error('Filtro não encontrado na pasta do jogo.');
-  return m[1] === 'online' ? path.join(lista.pasta, 'OnlineFilters', m[2]) : path.join(lista.pasta, m[2]);
+  if (!pasta || !m || !ID_FILTRO.test(String(id || ''))) throw new Error('Filtro não encontrado na pasta do jogo.');
+  if (m[1] === 'local') {
+    if (!/\.filter$/i.test(m[2]) || /[\\/]/.test(m[2]) || /^Workbench - /i.test(m[2])) throw new Error('Filtro não encontrado na pasta do jogo.');
+    return path.join(pasta, m[2]);
+  }
+  if (!/^[\w.-]{1,80}$/.test(m[2])) throw new Error('Filtro não encontrado.');
+  return path.join(pasta, 'OnlineFilters', m[2]);
+}
+function arquivoCacheFiltro(idOnline) {
+  return path.join(app.getPath('userData'), 'filtros-online', idOnline);
+}
+function lerArquivoFiltro(arquivo) {
+  try { return fs.readFileSync(arquivo, 'utf8'); } catch (e) { return ''; }
+}
+async function textoDoFiltro(id) {
+  const m = /^(online|local):(.+)$/.exec(String(id || ''));
+  if (!m || !ID_FILTRO.test(String(id || ''))) throw new Error('Escolha um filtro da lista.');
+  if (m[1] === 'local') {
+    const texto = lerArquivoFiltro(caminhoDoFiltro(id));
+    if (!texto) throw new Error('Não consegui ler esse filtro.');
+    return texto;
+  }
+  if (!/^[\w.-]{1,80}$/.test(m[2])) throw new Error('Escolha um filtro da lista.');
+  const pasta = pastaDoJogo();
+  const noDisco = pasta ? lerArquivoFiltro(path.join(pasta, 'OnlineFilters', m[2])) : '';
+  if (noDisco) return noDisco;
+  const emCache = lerArquivoFiltro(arquivoCacheFiltro(m[2]));
+  if (emCache) return emCache;
+  const pagina = await lerHtmlOficial('https://www.pathofexile.com/item-filter/' + encodeURIComponent(m[2]));
+  if (!pagina.ok) throw new Error(pagina.error || 'Não consegui ler esse filtro na sua conta.');
+  if (/PoE 1\b/.test(pagina.html) && !/PoE 2/.test(pagina.html)) throw new Error('Esse filtro não é do Path of Exile 2.');
+  const texto = textoFiltroDaPagina(pagina.html);
+  if (!texto || !/(^|\n)\s*(Show|Hide)\b/.test(texto)) throw new Error('Não consegui ler o texto desse filtro.');
+  try {
+    fs.mkdirSync(path.dirname(arquivoCacheFiltro(m[2])), { recursive: true });
+    fs.writeFileSync(arquivoCacheFiltro(m[2]), texto, 'utf8');
+  } catch (e) { /* a leitura segue sem guardar a cópia */ }
+  return texto;
 }
 async function basesDoFiltro() {
   if (cacheBasesFiltro.mapa && Date.now() - cacheBasesFiltro.quando < 30 * 60 * 1000) return cacheBasesFiltro.mapa;
@@ -3121,11 +3363,10 @@ function itensParaTela(model, pt) {
   });
 }
 async function abrirFiltroJogo(id) {
-  const lista = listarFiltrosJogo();
+  const lista = await listarFiltrosJogo();
   const info = (lista.filtros || []).find(f => f.id === id);
-  if (!info) return { ok: false, error: lista.error || 'Escolha um filtro da pasta do jogo.' };
-  const arquivo = caminhoDoFiltro(id);
-  const texto = Filtro.textoOriginal(fs.readFileSync(arquivo, 'utf8'));
+  if (!info) return { ok: false, error: lista.error || 'Escolha um filtro da lista.' };
+  const texto = Filtro.textoOriginal(await textoDoFiltro(id));
   const bases = await basesDoFiltro();
   const model = Filtro.montarModelo(Filtro.parseFiltro(texto), bases);
   if (!model.items.size) return { ok: false, error: 'Esse filtro não tem itens que o Workbench saiba ajustar.' };
@@ -3156,7 +3397,10 @@ function gravarFiltroNovo(info, textoBase, model, ajustes) {
   fs.renameSync(tmp, arquivo);
   return { arquivo: path.basename(arquivo), count: gerado.count, novo, ajustes: limpos };
 }
-ipcMain.handle('listar-filtros-jogo', () => listarFiltrosJogo());
+ipcMain.handle('listar-filtros-jogo', async () => {
+  try { return await listarFiltrosJogo(); }
+  catch (e) { return { ok: false, error: 'Não consegui ler a lista de filtros.', filtros: [] }; }
+});
 ipcMain.handle('abrir-filtro-jogo', async (_event, id) => {
   try { return await abrirFiltroJogo(String(id || '')); }
   catch (e) { return { ok: false, error: e.message || 'Não consegui ler esse filtro.' }; }
@@ -3201,16 +3445,18 @@ ipcMain.handle('abrir-pasta-filtros', async () => {
   await shell.openPath(pasta);
   return { ok: true };
 });
-ipcMain.handle('apagar-filtro-jogo', (_event, id) => {
+ipcMain.handle('apagar-filtro-jogo', async (_event, id) => {
   try {
-    const lista = listarFiltrosJogo();
+    const lista = await listarFiltrosJogo();
     const info = (lista.filtros || []).find(f => f.id === String(id || ''));
     if (!lista.pasta || !info) return { ok: false, error: 'Esse filtro já não está na pasta do jogo.' };
     const arquivo = caminhoDoFiltro(info.id);
+    if (!fs.existsSync(arquivo)) return { ok: false, error: 'Esse filtro está na sua conta. O Workbench só apaga a cópia que já está na pasta do jogo.' };
     const raiz = path.resolve(lista.pasta);
     const alvo = path.resolve(arquivo);
     if (alvo !== raiz && !alvo.startsWith(raiz + path.sep)) return { ok: false, error: 'Não consegui apagar esse filtro.' };
     fs.unlinkSync(alvo);
+    try { fs.unlinkSync(arquivoCacheFiltro(String(id || '').replace(/^online:/, ''))); } catch (e) { /* sem cópia guardada */ }
     const gerado = path.join(lista.pasta, Filtro.nomeDoArquivo(info.nome));
     if (path.resolve(gerado).startsWith(raiz + path.sep) && fs.existsSync(gerado)) fs.unlinkSync(gerado);
     const estado = lerEstadoFiltro();

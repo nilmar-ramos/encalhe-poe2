@@ -191,7 +191,8 @@ tr.mantido td { background:#1b1d2d; }
 .eco-cabeca p { margin:4px 0 0; color:var(--fraco); font-size:14px; }
 .eco-barra, .filtro-topo, .filtro-levar { flex:none; display:flex; flex-wrap:wrap; gap:10px; align-items:end; padding:12px 14px; border-bottom:1px solid var(--linha); }
 .eco-barra input[type=search] { flex:1 1 18rem; min-width:18rem; }
-.eco-barra label, .filtro-levar label, .filtro-editor label { flex:0 1 180px; min-width:9.5rem; }
+.eco-barra label, .filtro-editor label { flex:0 1 180px; min-width:9.5rem; }
+.filtro-levar label { flex:1 1 280px; min-width:16rem; }
 .eco-barra label, .filtro-levar label { margin-bottom:0; }
 .eco-barra input[type=search],
 .eco-barra select,
